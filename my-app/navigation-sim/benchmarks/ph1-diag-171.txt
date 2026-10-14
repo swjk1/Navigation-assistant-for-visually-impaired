@@ -1,0 +1,56 @@
+proc-tune-proc-wing-block-5-1-171 seed 1: FAIL TIMEOUT 394s closest 0.1 m, target read 14 (0 placed)
+    near-sign gates: behind-or-oblique@4-8m x18, behind-or-oblique@<2m x9, behind-camera@<2m x8, behind-or-oblique@2-4m x8, seen@4-8m x6, behind-camera@2-4m x6, behind-camera@4-8m x6, seen@2-4m x5, seen@<2m x5, out-of-frame@2-4m x4, out-of-frame@<2m x4, too-close@<2m x1, ocr-failed@4-8m x1, out-of-frame@4-8m x1, ocr-failed@<2m x1
+         0.0s LOCALIZING/SCAN/MAP_INCOMPLETE at (90.7, 1.5), nearest goal 47.5 m
+        10.2s EXPLORING/SCAN at (90.7, 1.5), nearest goal 47.5 m
+        54.2s read target: bearing only, elevation 2 deg, true range 5.3 m
+        54.3s NAVIGATING/STRAIGHT at (47.8, 1.6), nearest goal 4.6 m
+        55.2s read target: bearing only, elevation 3 deg, true range 4.3 m
+        56.2s EXPLORING/STRAIGHT at (45.8, 1.9), nearest goal 2.7 m
+        56.4s read target: bearing only, elevation 3 deg, true range 3.1 m
+        60.3s read target: bearing only, elevation 7 deg, true range 1.5 m
+        60.4s NAVIGATING/TURN_LEFT at (43.8, 3.4), nearest goal 1.1 m
+        ... 1 repeats
+        60.7s NAVIGATING/STOP/OBSTACLE_AHEAD at (43.7, 3.2), nearest goal 1.0 m
+        60.8s NAVIGATING/STOP/NO_ROUTE at (43.7, 3.2), nearest goal 1.0 m
+        61.2s NAVIGATING/STRAIGHT at (43.7, 3.2), nearest goal 1.0 m
+        ... 5 repeats
+        62.3s read target: bearing only, elevation 9 deg, true range 0.9 m
+        ... 1 repeats
+        63.6s EXPLORING/STRAIGHT at (42.5, 2.2), nearest goal 0.7 m
+       102.3s BACKTRACKING/STRAIGHT at (4.0, 1.5), nearest goal 39.2 m
+       102.7s BACKTRACKING/TURN_RIGHT at (4.0, 1.5), nearest goal 39.2 m
+        ... 3 repeats
+       215.2s BACKTRACKING/TURN_LEFT at (100.1, 1.5), nearest goal 56.9 m
+        ... 2 repeats
+       268.1s read target: bearing only, elevation 2 deg, true range 5.9 m
+       268.2s NAVIGATING/STRAIGHT at (48.4, 1.4), nearest goal 5.3 m
+       269.1s EXPLORING/STRAIGHT at (47.5, 1.6), nearest goal 4.4 m
+       270.2s read target: bearing only, elevation 3 deg, true range 3.9 m
+        ... 2 repeats
+       276.8s read target: bearing only, elevation 6 deg, true range 1.7 m
+        ... 1 repeats
+       276.9s NAVIGATING/STOP/OBSTACLE_AHEAD at (43.8, 3.4), nearest goal 1.2 m
+       277.0s NAVIGATING/STOP/NO_ROUTE at (43.8, 3.4), nearest goal 1.2 m
+       277.4s NAVIGATING/STRAIGHT at (43.8, 3.4), nearest goal 1.2 m
+        ... 2 repeats
+       277.9s read target: bearing only, elevation 8 deg, true range 1.4 m
+        ... 4 repeats
+       279.0s NAVIGATING/TURN_LEFT at (43.4, 2.8), nearest goal 0.5 m
+        ... 1 repeats
+       279.7s NAVIGATING/TURN_RIGHT at (43.2, 2.5), nearest goal 0.1 m
+       279.9s NAVIGATING/STRAIGHT at (43.2, 2.5), nearest goal 0.1 m
+       280.4s EXPLORING/STRAIGHT at (42.7, 2.2), nearest goal 0.5 m
+       327.7s BACKTRACKING/STRAIGHT at (4.1, 1.4), nearest goal 39.1 m
+       328.3s BACKTRACKING/TURN_RIGHT at (3.9, 1.4), nearest goal 39.3 m
+        ... 2 repeats
+       377.5s read target: bearing only, elevation 2 deg, true range 4.8 m
+        ... 1 repeats
+       378.2s read target: bearing only, elevation 3 deg, true range 4.1 m
+       378.2s EXPLORING/STRAIGHT at (46.7, 2.0), nearest goal 3.5 m
+       379.5s read target: bearing only, elevation 3 deg, true range 2.9 m
+       379.5s NAVIGATING/STRAIGHT at (45.4, 1.9), nearest goal 2.2 m
+       380.1s read target: bearing only, elevation 5 deg, true range 2.3 m
+        ... 1 repeats
+       381.5s read target: bearing only, elevation 8 deg, true range 1.1 m
+
+all gates near destination signs: behind-or-oblique x35, behind-camera x20, seen x16, out-of-frame x9, ocr-failed x2, too-close x1

@@ -95,6 +95,16 @@ data class NavigationConfig(
      */
     val lidarClearsPlane: Boolean = true,
     /**
+     * A numbered room plate read without depth - legible at a grazing angle, where depth returns
+     * nothing - is placed where the LiDAR beam on its bearing met the wall, instead of guessed
+     * [glimpseRangeMeters] along it. Plates hang on walls; the scan plane meets the wall below them.
+     */
+    val lidarPlacesReadings: Boolean = false,
+    /** How far off the reading's bearing the placing return may lie. */
+    val lidarPlaceToleranceDegrees: Float = 1.5f,
+    /** Plates are legible only from a few metres: a return further than this places nothing. */
+    val lidarPlaceMaxMeters: Float = 6f,
+    /**
      * Frontiers follow what the CAMERA has seen, not the LiDAR. A LiDAR maps a corridor's air in a
      * second and leaves no frontier, so the user never walks up to its signs; the camera has to look.
      */

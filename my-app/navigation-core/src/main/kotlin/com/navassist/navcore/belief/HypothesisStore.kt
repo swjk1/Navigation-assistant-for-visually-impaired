@@ -57,8 +57,18 @@ class HypothesisStore {
      */
     private val offsets = LinkedHashMap<Int, Int>()
 
+    /**
+     * The truth-fed ceiling only (evaluation, never the agent): the true verdict on a hypothesis, or
+     * null where the truth is unknown. A verdict settles the status at once and evidence cannot
+     * move it.
+     */
+    var oracle: ((Hypothesis) -> Boolean?)? = null
+
+    /** The truth-fed ceiling only: the building's real lift offset, in place of the learned one. */
+    var trueLiftOffset: Int? = null
+
     /** The offset most readings agree on; 0 until a floor's label and plates have both been read. */
-    fun liftOffset(): Int = offsets.maxByOrNull { it.value }?.key ?: 0
+    fun liftOffset(): Int = trueLiftOffset ?: offsets.maxByOrNull { it.value }?.key ?: 0
 
     /** Readings behind [liftOffset]: (offset, count). */
     fun liftOffsetEvidence(): Map<Int, Int> = offsets
@@ -301,6 +311,7 @@ class HypothesisStore {
     }
 
     private fun apply(h: Hypothesis, nowMillis: Long) {
+        if (applyOracle(h, nowMillis)) return
         val b = h.belief
         val next = when {
             h.tests >= CONFIRM_TESTS && b >= CONFIRM_BELIEF -> HypothesisStatus.CONFIRMED
@@ -340,6 +351,16 @@ class HypothesisStore {
     private fun link(a: Hypothesis, b: Hypothesis) {
         a.rivalId = b.id
         b.rivalId = a.id
+        // Truth-fed: settle the pair the moment both exist.
+        applyOracle(a, a.createdAtMillis)
+        applyOracle(b, b.createdAtMillis)
+    }
+
+    /** Sets [h]'s status from [oracle]; false when there is no oracle or it does not know. */
+    private fun applyOracle(h: Hypothesis, nowMillis: Long): Boolean {
+        val verdict = oracle?.invoke(h) ?: return false
+        h.setStatus(if (verdict) HypothesisStatus.CONFIRMED else HypothesisStatus.CONTRADICTED, nowMillis, "truth-fed")
+        return true
     }
 
     companion object {

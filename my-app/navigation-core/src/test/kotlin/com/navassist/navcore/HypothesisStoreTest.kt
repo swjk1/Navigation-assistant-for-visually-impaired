@@ -85,4 +85,18 @@ class HypothesisStoreTest {
             for (id in h.support + h.against) assertTrue(world.events.any { it.id == id }, "$id is a ledger event")
         }
     }
+
+    @Test
+    fun `a truth oracle settles a hypothesis when it is proposed, and evidence cannot move it`() {
+        val world = WorldModel()
+        // The plates say numbers rise along +z; the oracle says the opposite.
+        for (n in listOf(201, 203, 205, 207, 209)) read(world, n)
+        val s = HypothesisStore().also { store ->
+            store.oracle = { h -> if (h.family == HypothesisFamily.NUMBERING_DIRECTION) h.direction!!.z < 0f else null }
+            store.update(world, target, 0)
+        }
+        val direction = s.hypotheses.filter { it.family == HypothesisFamily.NUMBERING_DIRECTION }
+        assertEquals(HypothesisStatus.CONFIRMED, direction.single { it.direction!!.z < 0f }.status)
+        assertEquals(HypothesisStatus.CONTRADICTED, direction.single { it.direction!!.z > 0f }.status)
+    }
 }

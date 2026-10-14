@@ -451,13 +451,14 @@ object Benchmark {
             ?: max(1, Runtime.getRuntime().availableProcessors() - 1),
         configure: (SimSettings) -> SimSettings = { it },
         pictures: File? = null,
+        runner: (Prepared, Long) -> RunRecord = { p, seed -> runOne(p, seed, configure, pictures) },
         progress: (RunRecord) -> Unit = {},
     ): List<RunRecord> {
         val pool = Executors.newFixedThreadPool(threads)
         try {
             val jobs = prepared.flatMap { p -> (1..seeds).map { seed -> p to seed.toLong() } }
                 .shuffled(Random(0)) // mix long and short runs across threads
-                .map { (p, seed) -> Callable { runOne(p, seed, configure, pictures).also(progress) } }
+                .map { (p, seed) -> Callable { runner(p, seed).also(progress) } }
             return pool.invokeAll(jobs).map { it.get() }
                 .sortedWith(compareBy({ it.episode }, { it.seed }))
         } finally {
@@ -466,11 +467,14 @@ object Benchmark {
     }
 
     fun runOne(p: Prepared, seed: Long, configure: (SimSettings) -> SimSettings = { it }, pictures: File? = null): RunRecord {
-        val settings = configure(
-            SimSettings(
-                p.episode.scene(), p.episode.start, target = p.episode.target, maxSeconds = p.maxSeconds, seed = seed,
-                building = p.episode.multiFloor, startFloor = p.episode.startFloor,
+        val settings = HypothesisTruth.withTruth(
+            configure(
+                SimSettings(
+                    p.episode.scene(), p.episode.start, target = p.episode.target, maxSeconds = p.maxSeconds, seed = seed,
+                    building = p.episode.multiFloor, startFloor = p.episode.startFloor,
+                ),
             ),
+            p.episode,
         )
         val sim = Simulation(settings)
         val hits = ArrayList<String>()

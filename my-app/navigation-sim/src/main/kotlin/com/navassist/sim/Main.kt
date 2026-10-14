@@ -29,6 +29,8 @@ Benchmark (start -> destination episodes, success rate, paired comparison):
   --compare A.json B.json  paired comparison of two saved results, and a verdict
   --episodes             list the episodes with their shortest walks and exit
   --pictures DIR         also draw a top-down picture of every benchmark run into DIR
+  --fork-oracle          with --benchmark: the choosing ceiling - at each planner decision try every
+                         option for real and keep the best (bench/ForkOracle.kt; evaluation only)
 """
 
 fun main(args: Array<String>) {
@@ -48,6 +50,7 @@ fun main(args: Array<String>) {
     var filter: String? = null
     var design = "current"
     var pictures: File? = null
+    var forkOracle = false
     var i = 0
     while (i < args.size) {
         when (args[i]) {
@@ -60,6 +63,7 @@ fun main(args: Array<String>) {
             "--filter" -> filter = args[++i]
             "--design" -> design = args[++i]
             "--pictures" -> pictures = File(args[++i])
+            "--fork-oracle" -> forkOracle = true
             "--compare" -> {
                 BenchmarkCli.compare(File(args[i + 1]), File(args[i + 2]))
                 return
@@ -98,7 +102,7 @@ fun main(args: Array<String>) {
         i++
     }
     if (benchmark) {
-        BenchmarkCli.run(benchName, if (seedsGiven) seeds else 5, filter, design, pictures)
+        BenchmarkCli.run(benchName, if (seedsGiven) seeds else 5, filter, design, pictures, forkOracle)
         return
     }
     val trips = episodeIds.map { id ->

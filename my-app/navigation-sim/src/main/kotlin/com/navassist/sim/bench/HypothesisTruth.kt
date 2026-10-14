@@ -64,3 +64,22 @@ object HypothesisTruth {
         }
     }
 }
+
+/** The truth-fed ceiling's wiring: an episode's truth turned into a hypothesis oracle. */
+fun HypothesisTruth.withTruth(settings: com.navassist.sim.SimSettings, episode: Episode): com.navassist.sim.SimSettings {
+    if (!settings.truthBeliefs) return settings
+    val building = episode.multiFloor as? com.navassist.sim.world.MultiFloorBuilding
+    if (building != null) {
+        val digitIsWing = building.family == com.navassist.sim.world.MultiFloorFamily.DIGIT_IS_WING
+        return settings.copy(
+            beliefOracle = { _, h -> if (h.family == HypothesisFamily.LEADING_DIGIT) h.proposition.contains("floor") != digitIsWing else null },
+            trueLiftOffset = when (building.family) {
+                com.navassist.sim.world.MultiFloorFamily.OFFSET -> 1
+                com.navassist.sim.world.MultiFloorFamily.FLOOR_DIGIT -> 0
+                com.navassist.sim.world.MultiFloorFamily.DIGIT_IS_WING -> null
+            },
+        )
+    }
+    val truth = episode.truth ?: return settings
+    return settings.copy(beliefOracle = { sim, h -> judge(sim, h, truth) })
+}

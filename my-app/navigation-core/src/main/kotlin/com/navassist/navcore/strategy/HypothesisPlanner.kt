@@ -80,6 +80,9 @@ open class CandidatePlanner(
     var forceOption: Int = -1
     var afterForce: (() -> Unit)? = null
 
+    /** The fork oracle: decision index -> option to take there (-1 = explore); the policy decides the rest. */
+    var forcedChoices: Map<Int, Int> = emptyMap()
+
     /** The last decision's candidates and scores, for logs. */
     var lastCandidates: List<Candidate> = emptyList()
         private set
@@ -117,9 +120,12 @@ open class CandidatePlanner(
         lastCandidates = candidates
         if (candidates.isEmpty()) return null
         val index = decisions++
+        val forced = forcedChoices[index]
         val pick = if (index == forceAt) {
             afterForce?.invoke()
             forceOption
+        } else if (forced != null) {
+            forced.coerceAtMost(candidates.size - 1)
         } else {
             val scores = scorer.score(context, candidates) ?: fallback.score(context, candidates) ?: return null
             lastScores = scores

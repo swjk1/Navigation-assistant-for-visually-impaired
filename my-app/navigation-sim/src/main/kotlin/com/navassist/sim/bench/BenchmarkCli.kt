@@ -245,6 +245,11 @@ object Designs {
         "tactics" to { s -> s.copy(engineConfig = s.engineConfig.copy(forwardGateToWaypoint = true, haloEscapeOnlyFromHalo = true, inflationRadiusMeters = 0.35f)) },
         // Arrival only once the destination's plate is read at its door.
         "verify" to { s -> s.copy(engineConfig = s.engineConfig.copy(arrivalRequiresVerification = true)) },
+        // The truth-fed ceiling: every hypothesis the planner proposes is settled at once by the
+        // building's truth, and the lift offset is known (procedural and multi-floor trips only).
+        "truth" to { s -> s.copy(truthBeliefs = true) },
+        // Room plates read without depth are placed where the LiDAR beam on their bearing met the wall.
+        "lidarplace" to { s -> s.copy(engineConfig = s.engineConfig.copy(lidarPlacesReadings = true)) },
         // B1 through the subgoal machinery: a planner that always leaves the choice to the tactics.
         "b1" to { s -> s.copy(longTermPlanner = { com.navassist.navcore.strategy.DefaultTacticsPlanner }) },
         // The model baselines (paid; see advice/OpenAiClient.kt for the gates). Same candidates,
@@ -285,14 +290,17 @@ object BenchmarkCli {
         println("${prepared.size} episodes")
     }
 
-    fun run(name: String, seeds: Int, filter: String?, design: String, pictures: File? = null) {
+    fun run(name: String, seeds: Int, filter: String?, design: String, pictures: File? = null, forkOracle: Boolean = false) {
         val configure = Designs.named(design)
         val started = System.currentTimeMillis()
         val prepared = Benchmark.prepare(Benchmark.select(filter))
         val total = prepared.size * seeds
         println("benchmark '$name': design '$design', ${prepared.size} episodes x $seeds seeds = $total runs")
         var done = 0
-        val runs = Benchmark.run(prepared, seeds, configure = configure, pictures = pictures) { r ->
+        val runner: (Benchmark.Prepared, Long) -> RunRecord =
+            if (forkOracle) { p, seed -> ForkOracle.runOne(p, seed, configure) } else { p, seed -> Benchmark.runOne(p, seed, configure, pictures) }
+        if (forkOracle) println("fork oracle: up to ${ForkOracle.maxDecisions} decisions per run chosen by trying every option")
+        val runs = Benchmark.run(prepared, seeds, configure = configure, pictures = pictures, runner = runner) { r ->
             synchronized(this) {
                 done++
                 if (done % 20 == 0 || done == total) println("  $done/$total runs")
@@ -300,7 +308,7 @@ object BenchmarkCli {
             }
         }
         val file = File(resultsDir, "$name.json")
-        Benchmark.write(file, name, seeds, prepared, runs, design)
+        Benchmark.write(file, name, seeds, prepared, runs, if (forkOracle) "fork-oracle:$design" else design)
         println()
         println("overall   ${Summary.of(runs).line()}")
         val building = prepared.associate { it.episode.id to it.episode.building }

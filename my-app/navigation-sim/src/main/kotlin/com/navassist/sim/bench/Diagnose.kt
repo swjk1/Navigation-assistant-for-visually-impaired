@@ -72,7 +72,18 @@ object Diagnose {
                     matched++
                     if (l.observation.worldPosition != null) placed++
                     val sign = signs.minByOrNull { val b = sim.user.body; hypot(it.x - b.x, -it.z - b.y) }
-                    lines += "      %6.1fs read target: %s, elevation %s, true range %.1f m".format(
+                    // The reported bearing against the true direction to the sign, both from where the engine put the observer.
+                    val bearingError = run {
+                        val o = l.observerPose?.position2D ?: return@run null
+                        val b = l.bearing ?: return@run null
+                        val (ox, oy) = sim.canonicalToPlan(o) ?: return@run null
+                        val (bx, by) = sim.canonicalToPlan(o + b) ?: return@run null
+                        val s = sign ?: return@run null
+                        val reported = kotlin.math.atan2(by - oy, bx - ox)
+                        val truth = kotlin.math.atan2(-s.z - oy, s.x - ox)
+                        Math.toDegrees(com.navassist.navcore.geometry.GeometryUtils.angleDifference(truth, reported).toDouble())
+                    }
+                    lines += "      %6.1fs read target: %s, elevation %s, true range %.1f m%s".format(
                         sim.seconds, l.observation.worldPosition?.let { w ->
                             sim.canonicalToPlan(w.toVec2())?.let { (px, py) ->
                                 val b = sim.user.body
@@ -86,6 +97,7 @@ object Diagnose {
                         } ?: "bearing only",
                         l.elevationTan?.let { "%.0f deg".format(Math.toDegrees(kotlin.math.atan(it.toDouble()))) } ?: "?",
                         sign?.let { val b = sim.user.body; hypot(it.x - b.x, -it.z - b.y) } ?: -1f,
+                        bearingError?.let { ", bearing off by %.0f deg".format(it) } ?: "",
                     )
                 }
             }

@@ -405,3 +405,42 @@ buildings where there are at least 8):
 
 **Not done:** the model baselines B2, B3, B5 have not been run live (waiting for a go-ahead; a
 dry run puts the whole set under $0.25); nothing is committed.
+
+## 12. Planner v2, phase 1: the ceilings (14 October 2026)
+
+Plan: https://claude.ai/artifact/PHaGeV5vPLG7JinyE33YEZ. Robot, chest rig, files `benchmarks/ph1-*`.
+
+**Choosing (fork oracle, `--fork-oracle`, bench/ForkOracle.kt).** At each decision every option is
+tried with 3 fresh-noise continuations and the best mean is kept. On the 18 wing-block trips: B4
+77.8%, oracle 66.7% (-11.1, CI -33 to +11). Judging options on the run's own noise instead gives
+100%, which only shows how much a single run's outcome depends on sensing luck. Choosing better
+among today's options (read a plate or sign, or explore) has no measurable headroom.
+
+**Believing (`+truth`: every proposed hypothesis settled by the truth, the lift offset known).**
+Procedural 83.0 -> 84.0% (+0.9, CI -2.2 to +3.7): numbering beliefs are not what fails on one floor.
+Multi-floor 37.0 -> 52.8% (+15.7, CI +5.6 to +26.9): offset buildings 22 -> 61%, wrong-room arrivals in
+digit-is-wing buildings 13.9 -> 0%. Floor-digit buildings stay at 53% with perfect beliefs: what
+limits them is execution.
+
+**The near-door failure.** 25 of 29 procedural "located but did not arrive" B1 failures came within
+1.5 m of the destination door. The plate is read only at grazing angles, where depth returns
+nothing; the reading becomes a 2.5 m glimpse, which is never somewhere to arrive, and once reached
+it is spent and blocked for 60 s, so the robot leaves (trace: room 171, 14 readings, 0 placed).
+Placing such readings with the LiDAR (`+lidarplace`, off by default) was tried seven ways:
+
+| Variant | Procedural B1 | Wrong-room arrivals |
+|---|---|---|
+| Latest scan, nearest return within 2.5 deg, up to 6 m | +8.6 (CI +4.9 to +12.7) | 0.3 -> 1.9% |
+| + 3 m cap, 30 deg incidence, wall neighbours | +0.3 | 0.3% |
+| Expected-slide bound instead | +3.7 | 4.6% |
+| 3 m cap only | +1.2 (CI +0.3 to +2.5) | 0.3% |
+| First wall cell of the map along the bearing | +3.4 | 2.8% |
+| + two agreeing placements for the destination | +1.5 | 1.5% |
+| Best-aligned beam, elevation check, two agreeing | +1.5 (n.s.) | 0.9% |
+
+Why the wrong arrivals: (1) a single OCR misread placed on a wall is somewhere to arrive, where as a
+glimpse it never was; (2) plates hang beside doors, and the beam on their bearing can pass through
+the doorway to the room's far wall; (3) the nearest return within a few degrees lies metres along a
+grazing wall. The large gain comes from the same readings as the risk. Next to try: at a reached
+glimpse, turn to face the wall before spending it, so depth places the plate - arrival keeps
+needing depth.

@@ -205,6 +205,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         if (this.target == target) return
         this.target = target
         semantics.clearTargetSighting(forgetGlimpses = true)
+        targetPlacements.clear()
         exploration.clearSelection()
         currentPath = emptyList()
         currentGoal = null
@@ -250,6 +251,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         plannerHadSighting = false
         goalOverride = false
         verifiedDestination = null
+        targetPlacements.clear()
         stateMachine.reset()
         currentPath = emptyList()
         currentGoal = null
@@ -323,6 +325,26 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         bearings: List<Vec2?> = emptyList(),
         elevations: List<Float?> = emptyList(),
     ) {
+        val observations = if (!config.lidarPlacesReadings || lidarEnds.isEmpty()) observations else observations.mapIndexed { i, o ->
+            val bearing = bearings.getOrNull(i)
+            // Numbered door plates only: a shop's name hangs over an open front the beam passes through.
+            if (o is SemanticObservation.Room && o.worldPosition == null && bearing != null && com.navassist.navcore.semantic.TargetMatcher.numericPart(o.label) != null) {
+                val placed = placeByLidar(observerPose, bearing, elevations.getOrNull(i), cameraHeightOf(observerPose))
+                when {
+                    placed == null -> o
+                    // The destination needs a second placement to agree: a single misread ("502" read as
+                    // "302", 40 m off) would otherwise be somewhere to arrive. Unplaced, it stays a
+                    // glimpse - somewhere to look, never to arrive.
+                    com.navassist.navcore.semantic.TargetMatcher.matches(o, target) -> {
+                        targetPlacements.removeAll { nowMillis - it.second > TARGET_PLACEMENT_MEMORY_MILLIS }
+                        val agreed = targetPlacements.any { it.first.distanceTo(placed.toVec2()) <= TARGET_PLACEMENT_AGREE_METERS }
+                        targetPlacements += placed.toVec2() to nowMillis
+                        if (agreed) o.copy(worldPosition = placed) else o
+                    }
+                    else -> o.copy(worldPosition = placed)
+                }
+            } else o
+        }
         val floor = floorEstimator.estimate
         val cameraHeight = if (floor.confidence >= config.floorMinConfidence) observerPose.position3D.y - floor.floorY else null
         // A floor read (a lift display, a floor sign) first: it says where everything else was seen.
@@ -741,6 +763,60 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             }
             if (config.lidarMarksObstacles) grid.observeOccupied(endCell.gx, endCell.gz)
         }
+        if (config.lidarPlacesReadings) {
+            lidarEnds.clear()
+            for (i in 0 until scan.count) {
+                val range = scan.rangeMeters[i]
+                if (range < minRange || range > config.lidarPlaceMaxMeters) continue
+                lidarEnds += origin + Vec2.fromYaw(pose.yawRadians + scan.angleRadians[i]) * range
+            }
+        }
+    }
+
+    /** The camera's height above the floor, once the floor is known. */
+    private fun cameraHeightOf(pose: Pose3D): Float? {
+        val floor = floorEstimator.estimate
+        return if (floor.confidence >= config.floorMinConfidence) pose.position3D.y - floor.floorY else null
+    }
+
+    /** Map placements of readings that named the destination, with when: see [submitSemanticObservations]. */
+    private val targetPlacements = ArrayList<Pair<Vec2, Long>>()
+
+    /** The latest LiDAR revolution's returns in the world, for placing readings depth missed. */
+    private val lidarEnds = ArrayList<Vec2>()
+
+    /**
+     * Where a plate read on [bearing] from [observer] is, from the latest LiDAR revolution: the return
+     * best aligned with the bearing, within [NavigationConfig.lidarPlaceToleranceDegrees]. Best
+     * aligned, not nearest: at a grazing angle the nearest return within a few degrees lies metres
+     * along the wall towards the user. Null when no return lies on the bearing, or when the return is
+     * further than the reading's elevation allows - a plate seen 9 degrees up is a metre off, and a
+     * return 5 m away on its bearing is a room's far wall through the doorway beside it.
+     */
+    private fun placeByLidar(observer: Pose3D, bearing: Vec2, elevationTan: Float?, cameraHeight: Float?): com.navassist.navcore.geometry.Vec3? {
+        val origin = observer.position2D
+        val direction = bearing.normalized()
+        val cos = kotlin.math.cos(GeometryUtils.degreesToRadians(config.lidarPlaceToleranceDegrees))
+        var best: Vec2? = null
+        var bestCos = cos
+        for (end in lidarEnds) {
+            val to = end - origin
+            val range = to.length()
+            if (range < config.lidarMinRangeMeters || range > config.lidarPlaceMaxMeters) continue
+            val c = to.dot(direction) / range
+            if (c > bestCos) {
+                bestCos = c
+                best = end
+            }
+        }
+        val at = best ?: return null
+        val range = at.distanceTo(origin)
+        if (elevationTan != null && cameraHeight != null && elevationTan > 0f) {
+            val rise = PLATE_HIGHEST_METERS - cameraHeight
+            if (rise > 0f && range > rise / elevationTan + ELEVATION_RANGE_SLACK_METERS) return null
+        }
+        val height = observer.position3D.y + (elevationTan ?: 0f) * range
+        return com.navassist.navcore.geometry.Vec3(at.x, height, at.z)
     }
 
     /** LiDAR range, never reaching the rolling window's edge (see [integrationRangeMeters]). */
@@ -1294,6 +1370,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             return
         }
         world.floor = label
+        targetPlacements.clear()
         val riding = executor.active?.skill == com.navassist.navcore.strategy.Skill.TAKE_LIFT
         if (previous != null || riding) {
             grid.clear()
@@ -1582,6 +1659,12 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         const val ADVICE_FACING_DEGREES = 30f
         /** A verified plate and the sighting being approached are the same destination within this. */
         const val VERIFIED_MATCH_METERS = 2f
+        /** Two map placements of the destination agree when this close, within this long of each other. */
+        const val TARGET_PLACEMENT_AGREE_METERS = 1f
+        const val TARGET_PLACEMENT_MEMORY_MILLIS = 30_000L
+        /** Room plates hang no higher than this (signage standards put their centre at 1.2-1.5 m). */
+        const val PLATE_HIGHEST_METERS = 1.6f
+        const val ELEVATION_RANGE_SLACK_METERS = 0.5f
 
         /** A frontier a subgoal names is followed while one remains this close to it. */
         const val FRONTIER_TRACK_METERS = 1.5f

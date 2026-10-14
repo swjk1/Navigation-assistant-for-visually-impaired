@@ -65,6 +65,11 @@ data class SimSettings(
     val startFloor: Int = 0,
     /** The engine's long-term planner, made fresh for each run (planners keep state); null for none. */
     val longTermPlanner: (() -> com.navassist.navcore.strategy.LongTermPlanner)? = null,
+    /** The truth-fed ceiling (`+truth`): the benchmark fills [beliefOracle] and [trueLiftOffset] from the episode. */
+    val truthBeliefs: Boolean = false,
+    /** Evaluation only: the true verdict on a hypothesis, or null where unknown. Never part of a real design. */
+    val beliefOracle: ((Simulation, com.navassist.navcore.belief.Hypothesis) -> Boolean?)? = null,
+    val trueLiftOffset: Int? = null,
 )
 
 enum class Outcome { ARRIVED, TIMEOUT, FELL }
@@ -137,6 +142,11 @@ class Simulation(val settings: SimSettings) {
     var rides = 0
         private set
     val engine = NavigationEngine(settings.engineConfig).also { e -> settings.longTermPlanner?.let { e.longTermPlanner = it() } }
+
+    init {
+        settings.beliefOracle?.let { oracle -> engine.beliefs.oracle = { h -> oracle(this, h) } }
+        settings.trueLiftOffset?.let { engine.beliefs.trueLiftOffset = it }
+    }
     private val assembler = SensorFrameAssembler(settings.engineConfig)
     private val camera = DepthCamera(
         rgbIntrinsics = settings.cameraIntrinsics,
