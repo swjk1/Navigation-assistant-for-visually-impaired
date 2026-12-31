@@ -42,6 +42,7 @@ existing held-out families have been looked at during development. They can no l
       source for each. Vary layout as well: loops, dead ends, unequal wings, missing plates.
 - [ ] Mark each family "rule known to the new method" or "not", using the scheme list in
       `TASK-1-method.md` section 1.3. Aim for half of each. Recheck the labels against the frozen code.
+- [ ] Pass `PlatesOnWallsTest`: add your buildings to it. It exists because the old generator hung plates in mid-air.
 - [ ] Check every trip is solvable: `Benchmark.prepare` fails if there is no route. Run B1 on 5 trips only, to
       catch crashes, and look at no other design.
 - [ ] Keep `px/sealed` in `D:\nav-eval` only. **Do not push it**, because everyone can read `D:\nav`. Write its commit

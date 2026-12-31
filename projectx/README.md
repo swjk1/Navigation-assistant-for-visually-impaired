@@ -94,21 +94,34 @@ Everything in the paper uses the robot with a chest camera and 2D LiDAR: `robot-
 | `...+nohints` | Plain exploration, no use of numbers (Task 2) |
 | `...+fts`, `...+rnav` | Follow the Signs and ReasonNav-style (Task 2) |
 
-### Numbers to know (success, 3 seeds)
+### Numbers to know (3 seeds)
 
-| Buildings | B1 | Perfect reading | Perfect route |
+**Results on generated buildings from before 31 December are void.** Until commit `9ab2139`, the first two room
+plates of every side wing hung in mid-air, where nothing could range them. School and mall were not affected.
+The `px-ref-*` and `px-dev-*` files replace `fin-proc-*`, `fin-mf-*` and `ph1-*`. The fork data
+(`datasets/fork-tune-v1.jsonl`), and so `+p`, came from the old buildings too.
+
+| Generated buildings | Success | SPL | Change in success | Change in SPL |
+|---|---|---|---|---|
+| One floor (`proc`): B1 | 92.3% | 0.517 | | |
+| B4 against B1 | 88.0% | 0.502 | -4.3 (-9.0 to +0.6) | -0.015 (-0.053 to +0.020) |
+| Perfect reading against B1 | 96.9% | 0.617 | +4.6 (+1.9 to +7.7) | +0.100 (+0.066 to +0.132) |
+| Perfect route against B1 | 91.4% | 0.536 | -0.9 (-4.0 to +2.5) | +0.020 (-0.016 to +0.054) |
+| Multi-floor (`mf`): B1 | 23.1% | 0.118 | | |
+| B4 against B1 | 52.8% | 0.236 | +29.6 (+7.4 to +51.9) | +0.118 (+0.023 to +0.216) |
+| B4 with true beliefs, against B4 | 67.6% | 0.305 | +14.8 (+4.6 to +25.9) | +0.069 (+0.030 to +0.112) |
+
+Brackets are 95% intervals from resampling buildings: 36 single-floor, 12 multi-floor.
+On the development trips, B1 scores 87.8% and 0.468 on `px-dev-sf`, and 26.4% and 0.108 on `px-dev-mf`.
+
+| Drawn buildings | B1 | Perfect reading | Perfect route |
 |---|---|---|---|
-| Procedural, one floor | 83.3% | 94.1% (+10.8, CI +6 to +16) | 87.0% (+3.7, CI -1 to +9) |
-| Mall | 37.8% | 33.3% (not significant) | 80.0% (+42.2, CI +24 to +58) |
+| Mall | 37.8% | 33.3% (not significant) | 80.0% (+42.2, +24 to +58) |
 | School | 77.8% | 79.2% (not significant) | 81.9% (not significant) |
 
-Multi-floor: B1 13.9%, B4 37.0%, B4 with true beliefs 52.8% (+15.7).
-
-On the new development trips, B1 scores 85.6% success and 0.433 SPL on `px-dev-sf` (360 runs), and 8.3% and 0.032
-on `px-dev-mf` (144 runs). B1 cannot decide to take a lift, so it fails whenever the room is on another floor.
-
-So numbered floors are limited by **reading the plate**, malls by **route choice**, and multi-floor
-buildings partly by **beliefs**.
+So single floors are limited by **reading the plate**, mostly in walking distance and not in success; malls by
+**route choice**; multi-floor buildings partly by **beliefs**. With B1 near 90% on single floors, success has little
+room to improve there. That is one more reason SPL is the primary measure.
 
 ### Running it
 
@@ -138,7 +151,7 @@ across all agents**. Task 1 runs its benchmarks in its own cloud workspace.
 4. **No ground truth in a design.** A planner may read `PlannerContext` only. `Adviser.advise` also receives the
    `Simulation`, which contains the true building: do not use that interface for baselines.
 5. **Off by default.** With new flags off, existing results must be unchanged, run for run. Check that B1 on
-   `proc` at 3 seeds still matches `benchmarks/fin-proc-robot-rig-chest-c1.json` (324 runs).
+   `proc` at 3 seeds still matches `benchmarks/px-ref-proc-b1.json` (324 runs).
 6. **Unit tests** for every new rule. CI runs both Kotlin test suites.
 7. **Report honestly.** Give the commit, command, run count, and a confidence interval over buildings. Say what
    you did not check. Result files from uncommitted code (`+dirty`) cannot be used in the paper.
