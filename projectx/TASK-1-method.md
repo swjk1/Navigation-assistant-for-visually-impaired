@@ -18,12 +18,12 @@
 
 ## 1.1 Arrival controller: `+arrive`
 
-**Why:** about half of failures on numbered floors end near the right door without its plate being read.
-Perfect reading is worth +10.8 points there; perfect routing is worth +3.7.
+**Why:** on single floors, perfect reading is worth +0.100 SPL and +4.6 points of success. A perfect route is
+worth neither. Some trips still pass the right door without its plate being read.
 
 **Start from:** `face-the-plate.patch` (in this folder). On `f34a602`, apply it with
 `git -c core.autocrlf=true apply`; plain `git apply` can fail on the CRLF files. It turns to face a plate read
-without a position. Pilot: +4.2 points on held-out families, but only +1.9 (0.0 to +4.0) on fresh buildings.
+without a position. Its pilot gains were measured on the faulty buildings (see README section 3) and are void.
 
 - [ ] Record each plate seen, its viewing angle, distance and number of failed reads.
 - [ ] Suspect a door when its predicted number matches the target, or when an unread plate sits where the target should be.
@@ -31,15 +31,17 @@ without a position. Pilot: +4.2 points on held-out families, but only +1.9 (0.0 
 - [ ] Revisit doors passed but never read before leaving a corridor.
 - [ ] Tests: faces the plate; stops after the retry limit; never announces arrival on a different number.
 
-**Keep if:** success rises by at least 4 points on `px-dev`, with wrong-room arrivals under 1%.
+**Keep if:** SPL rises by at least 0.03 on `px-dev-sf` without losing success, with wrong-room arrivals under 1%.
+(Changed on 31 December from "+4 points of success", before any result on the corrected buildings: with B1 at
+87.8% there, and perfect reading worth 4.6 points, that gate was close to unreachable.)
 **Known dead end:** triangulating a plate from successive bearings. The robot walks straight at it, so the
 bearings stay almost parallel.
 
 ## 1.2 Big moves and expected time: `+moves`
 
 **Why:** in the mall, perfect routing is worth +42 points. The current planner picks between nearby frontiers
-whose true values barely differ. On tuning floors their standard deviation is at most 5.7 s, against 88.5 s
-of noise per rollout.
+whose true values barely differ. On tuning floors their standard deviation was at most 5.7 s, against 88.5 s
+of noise per rollout. That was measured on the faulty buildings and needs repeating before it is quoted.
 
 - [ ] Offer whole-region moves: finish this corridor, cross to that wing, go back to a junction, take the lift.
 - [ ] Score each move `a` by expected time, and take the smallest:
@@ -87,7 +89,7 @@ The belief over places is `b(x) = sum of w(s, m) * [address(target | s, m) = x]`
 - [ ] Cap at 500 pairs, resample, and report milliseconds per update.
 - [ ] Tests: each row of the table; weights sum to 1; contradictory plates move weight to "unknown".
 
-**Keep if:** on `px-dev` multi-floor it recovers at least half of the +15.7 points that true beliefs give.
+**Keep if:** on `px-dev` multi-floor it recovers at least half of the gain that true beliefs give (+14.8 points on `mf`).
 **If not:** freeze `+arrive+moves` as the method and report the belief as a negative result.
 
 **Scope risk to state in the paper:** these schemes were chosen knowing the development families. Task 3
