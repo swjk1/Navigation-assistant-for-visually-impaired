@@ -67,6 +67,7 @@ object PxEpisodes {
                     "px-dev-sf-${floor.name}-${t + 1}-${room.label}", "px-dev-sf-${family.name.lowercase()}",
                     { floor.build() }, startPoint(r, floor, room), NavigationTarget.Room(room.label),
                     truth = NumberingTruth(family, floor.risingEast, floor.oddNorth, 0f..ProceduralFloor.CORRIDOR),
+                    buildingId = "px-dev-sf-${floor.name}",
                 )
             }
         }
@@ -89,6 +90,7 @@ object PxEpisodes {
                     startPoint(r, building.plans[startFloor], room.takeIf { goalFloor == startFloor }),
                     NavigationTarget.Room(room.label),
                     multiFloor = building, startFloor = startFloor, goalFloor = goalFloor,
+                    buildingId = "px-dev-mf-${building.name}",
                 )
             }
         }

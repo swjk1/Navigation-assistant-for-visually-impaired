@@ -51,7 +51,35 @@ class Episode(
     val startFloor: Int = 0,
     /** The floor the destination is on. */
     val goalFloor: Int = 0,
+    /** Unique building instance identifier for clustered bootstrap; null falls back to [Benchmark.buildingOf]. */
+    val buildingId: String? = null,
+    /** Whether the building's numbering scheme is in the new method's known-scheme list (TASK-1 1.3); null when unspecified. */
+    val ruleKnown: Boolean? = null,
 )
+
+/** Per-trip model usage reported by a planner or adviser (optional). */
+data class ModelUsage(
+    val calls: Int = 0,
+    val cacheHits: Int = 0,
+    val failures: Int = 0,
+    val inputTokens: Long = 0L,
+    val outputTokens: Long = 0L,
+    val costUsd: Double = 0.0,
+) {
+    operator fun plus(other: ModelUsage) = ModelUsage(
+        calls = calls + other.calls,
+        cacheHits = cacheHits + other.cacheHits,
+        failures = failures + other.failures,
+        inputTokens = inputTokens + other.inputTokens,
+        outputTokens = outputTokens + other.outputTokens,
+        costUsd = costUsd + other.costUsd,
+    )
+}
+
+/** Implemented by planners or advisers that call a paid or local model, for per-trip accounting. */
+interface ModelUsageSource {
+    fun modelUsage(): ModelUsage
+}
 
 /** Ground truth about a floor's numbering, to score the hypotheses an agent confirmed. */
 data class NumberingTruth(
@@ -107,6 +135,20 @@ data class RunRecord(
     val minClearanceMeters: Float? = null,
     /** What the long-term planner did; null with no planner. */
     val planner: PlannerStats? = null,
+    /** Verified success: target's own plate read correctly on goal floor during the trip AND arrived within 2 m on goal floor. */
+    val verifiedSuccess: Boolean? = null,
+    /** SPL using [verifiedSuccess]: shortest / max(walked, shortest) when verified-successful, else 0. */
+    val verifiedSpl: Float? = null,
+    /** Whether perception read the target's own sign/plate correctly (not misread) at least once on the goal floor. */
+    val targetReadCorrectly: Boolean? = null,
+    /** Arrived within 1 m of a destination on the right floor. */
+    val success1m: Boolean? = null,
+    /** Arrived within 1 m on the right floor AND read the target's own plate correctly. */
+    val verifiedSuccess1m: Boolean? = null,
+    /** Final distance to nearest destination on the goal floor, in metres; null if ended on another floor. */
+    val finalDistanceMeters: Float? = null,
+    /** Per-trip model calls, tokens and cost; null when no design reports model usage. */
+    val modelUsage: ModelUsage? = null,
 )
 
 /** Averages over a set of runs. */
@@ -120,17 +162,39 @@ data class Summary(
     val meanSecondsToSuccess: Double?,
     /** Mean instruction changes per minute, over runs that recorded it; null for older results. */
     val meanChangesPerMinute: Double? = null,
+    /** Verified success rate, over runs that recorded it; null for older results. */
+    val verifiedSuccessRate: Double? = null,
+    /** Mean verified SPL, over runs that recorded it; null for older results. */
+    val verifiedSpl: Double? = null,
+    /** Success rate within 1 m, over runs that recorded it; null for older results. */
+    val success1mRate: Double? = null,
+    /** Verified success rate within 1 m, over runs that recorded it; null for older results. */
+    val verifiedSuccess1mRate: Double? = null,
+    /** Mean model calls per trip, over runs that recorded model usage; null otherwise. */
+    val meanModelCalls: Double? = null,
+    /** Mean model spend in US dollars per trip, over runs that recorded model usage; null otherwise. */
+    val meanModelCostUsd: Double? = null,
 ) {
-    fun line(): String = "success %.1f%%  SPL %.3f  false-arrival %.1f%%  runs-with-collision %.1f%%  falls %.1f%%  n=%d%s%s".format(
-        successRate * 100, spl, falseArrivalRate * 100, collisionRunRate * 100, fallRate * 100, runs,
+    fun line(): String = "success %.1f%%%s  SPL %.3f%s  false-arrival %.1f%%  runs-with-collision %.1f%%  falls %.1f%%  n=%d%s%s%s".format(
+        successRate * 100,
+        verifiedSuccessRate?.let { " (verified %.1f%%)".format(it * 100) } ?: "",
+        spl,
+        verifiedSpl?.let { " (verified %.3f)".format(it) } ?: "",
+        falseArrivalRate * 100, collisionRunRate * 100, fallRate * 100, runs,
         meanSecondsToSuccess?.let { "  mean time-to-goal %.0f s".format(it) } ?: "",
         meanChangesPerMinute?.let { "  changes/min %.0f".format(it) } ?: "",
+        meanModelCostUsd?.let { "  calls %.1f \$%.4f/trip".format(meanModelCalls ?: 0.0, it) } ?: "",
     )
 
     companion object {
         fun of(runs: List<RunRecord>): Summary {
             val n = runs.size.coerceAtLeast(1)
             val successes = runs.filter { it.success }
+            val verified = runs.mapNotNull { it.verifiedSuccess }
+            val vSpls = runs.mapNotNull { it.verifiedSpl }
+            val s1m = runs.mapNotNull { it.success1m }
+            val vs1m = runs.mapNotNull { it.verifiedSuccess1m }
+            val usage = runs.mapNotNull { it.modelUsage }
             return Summary(
                 runs = runs.size,
                 successRate = successes.size.toDouble() / n,
@@ -140,6 +204,12 @@ data class Summary(
                 fallRate = runs.count { it.fell }.toDouble() / n,
                 meanSecondsToSuccess = if (successes.isEmpty()) null else successes.sumOf { it.seconds } / successes.size,
                 meanChangesPerMinute = runs.mapNotNull { it.changesPerMinute }.takeIf { it.isNotEmpty() }?.average(),
+                verifiedSuccessRate = verified.takeIf { it.isNotEmpty() }?.let { it.count { v -> v }.toDouble() / it.size },
+                verifiedSpl = vSpls.takeIf { it.isNotEmpty() }?.map { it.toDouble() }?.average(),
+                success1mRate = s1m.takeIf { it.isNotEmpty() }?.let { it.count { v -> v }.toDouble() / it.size },
+                verifiedSuccess1mRate = vs1m.takeIf { it.isNotEmpty() }?.let { it.count { v -> v }.toDouble() / it.size },
+                meanModelCalls = usage.takeIf { it.isNotEmpty() }?.map { it.calls.toDouble() }?.average(),
+                meanModelCostUsd = usage.takeIf { it.isNotEmpty() }?.map { it.costUsd }?.average(),
             )
         }
     }
@@ -148,6 +218,7 @@ data class Summary(
 object Benchmark {
 
     const val SUCCESS_RADIUS = 2.0f
+    const val SUCCESS_RADIUS_1M = 1.0f
 
     /** Where a person reading a sign stands: 0.6 m out from it. */
     private const val STANDING_OFF = 0.6f
@@ -468,11 +539,24 @@ object Benchmark {
         }
     }
 
+    /**
+     * Simulation RNG seed for an episode and logical seed index. Existing episode sets pass [seed]
+     * unchanged for run-for-run parity; sealed episodes mix in [episodeId] so buildings do not
+     * share correlated initial RNG draws while remaining paired across designs.
+     */
+    internal fun simulationSeed(episodeId: String, seed: Long): Long =
+        if (episodeId.startsWith("px-sealed")) {
+            (episodeId.hashCode().toLong() shl 32) xor (seed * -7046029254386353131L)
+        } else {
+            seed
+        }
+
     fun runOne(p: Prepared, seed: Long, configure: (SimSettings) -> SimSettings = { it }, pictures: File? = null): RunRecord {
         val settings = HypothesisTruth.withTruth(
             configure(
                 SimSettings(
-                    p.episode.scene(), p.episode.start, target = p.episode.target, maxSeconds = p.maxSeconds, seed = seed,
+                    p.episode.scene(), p.episode.start, target = p.episode.target, maxSeconds = p.maxSeconds,
+                    seed = simulationSeed(p.episode.id, seed),
                     building = p.episode.multiFloor, startFloor = p.episode.startFloor,
                 ),
             ),
@@ -485,6 +569,20 @@ object Benchmark {
         var closest = Float.MAX_VALUE
         val byState = LinkedHashMap<String, Double>()
         var lastSeconds = 0.0
+        var targetReadCorrectly = false
+        val previousOnCapture = sim.perception.onCapture
+        sim.perception.onCapture = { capture ->
+            previousOnCapture?.invoke(capture)
+            if (!targetReadCorrectly && sim.floor == p.episode.goalFloor) {
+                if (capture.sightings.any { s ->
+                    s.fate == "seen" && !s.misread && !s.sign.hanging &&
+                        s.sign.y > 0f && s.sign.y < sim.scene.ceilingHeight &&
+                        names(s.sign, p.episode.target)
+                }) {
+                    targetReadCorrectly = true
+                }
+            }
+        }
         sim.listeners += { s, sample, _ ->
             // On another floor the destination is far away, however near it looks on the plan.
             if (s.floor == p.episode.goalFloor) closest = minOf(closest, p.goals.minOf { (x, y) -> hypot(sample.body.x - x, sample.body.y - y) })
@@ -499,7 +597,18 @@ object Benchmark {
         val result = sim.run()
         val miss = p.goals.minOf { (x, y) -> hypot(result.finalBody.x - x, result.finalBody.y - y) }
         val arrived = result.outcome == Outcome.ARRIVED
-        val success = arrived && miss <= SUCCESS_RADIUS && result.finalFloor == p.episode.goalFloor
+        val onGoalFloor = result.finalFloor == p.episode.goalFloor
+        val success = arrived && miss <= SUCCESS_RADIUS && onGoalFloor
+        val verifiedSuccess = success && targetReadCorrectly
+        val success1m = arrived && miss <= SUCCESS_RADIUS_1M && onGoalFloor
+        val verifiedSuccess1m = success1m && targetReadCorrectly
+        val plannerUsage = (sim.engine.longTermPlanner as? ModelUsageSource)?.modelUsage()
+        val adviserUsage = (sim.settings.adviser as? ModelUsageSource)?.modelUsage()
+        val usage = when {
+            plannerUsage != null && adviserUsage != null -> plannerUsage + adviserUsage
+            plannerUsage != null -> plannerUsage
+            else -> adviserUsage
+        }
         if (pictures != null) {
             val verdict = if (success) "pass" else "FAIL"
             TopDownRenderer.render(
@@ -527,6 +636,13 @@ object Benchmark {
             changesPerMinute = result.instructionChangesPerMinute,
             minClearanceMeters = result.minClearanceMeters.takeIf { it < Float.MAX_VALUE },
             planner = plannerStats(sim, p.episode.truth),
+            verifiedSuccess = verifiedSuccess,
+            verifiedSpl = if (verifiedSuccess) p.shortest / max(result.distanceWalked, p.shortest) else 0f,
+            targetReadCorrectly = targetReadCorrectly,
+            success1m = success1m,
+            verifiedSuccess1m = verifiedSuccess1m,
+            finalDistanceMeters = if (onGoalFloor) miss else null,
+            modelUsage = usage,
         )
     }
 
@@ -585,6 +701,8 @@ object Benchmark {
                     for (p in prepared) add(obj {
                         "id" to p.episode.id
                         "building" to p.episode.building
+                        "buildingId" to (p.episode.buildingId ?: buildingOf(p.episode.id))
+                        p.episode.ruleKnown?.let { "ruleKnown" to it }
                         "target" to p.episode.target.description
                         "start" to arr { add(p.episode.start.x); add(p.episode.start.y); add(p.episode.start.heading) }
                         "shortest" to p.shortest
@@ -592,6 +710,7 @@ object Benchmark {
                             for (r in byEpisode[p.episode.id].orEmpty()) add(obj {
                                 "seed" to r.seed
                                 "success" to r.success
+                                r.verifiedSuccess?.let { "verifiedSuccess" to it }
                                 "arrived" to r.arrived
                                 "falseArrival" to r.falseArrival
                                 "fell" to r.fell
@@ -599,6 +718,11 @@ object Benchmark {
                                 "seconds" to r.seconds
                                 "walked" to r.walked
                                 "spl" to r.spl
+                                r.verifiedSpl?.let { "verifiedSpl" to it }
+                                r.targetReadCorrectly?.let { "targetReadCorrectly" to it }
+                                r.success1m?.let { "success1m" to it }
+                                r.verifiedSuccess1m?.let { "verifiedSuccess1m" to it }
+                                r.finalDistanceMeters?.let { "finalDistanceMeters" to it }
                                 "finalStatus" to r.finalStatus
                                 if (r.hits.isNotEmpty()) "hits" to arr { r.hits.forEach { add(it) } }
                                 r.planner?.let { ps ->
@@ -612,6 +736,16 @@ object Benchmark {
                                         "hypothesesConfirmed" to ps.hypothesesConfirmed
                                         ps.hypothesesConfirmedWrong?.let { "hypothesesConfirmedWrong" to it }
                                         "hypothesesJudged" to ps.hypothesesJudged
+                                    }
+                                }
+                                r.modelUsage?.let { mu ->
+                                    "modelUsage" to obj {
+                                        "calls" to mu.calls
+                                        "cacheHits" to mu.cacheHits
+                                        "failures" to mu.failures
+                                        "inputTokens" to mu.inputTokens
+                                        "outputTokens" to mu.outputTokens
+                                        "costUsd" to mu.costUsd
                                     }
                                 }
                                 r.locatedSeconds?.let { "locatedSeconds" to it }
@@ -630,12 +764,18 @@ object Benchmark {
     private fun summaryJson(s: Summary) = obj {
         "runs" to s.runs
         "successRate" to s.successRate
+        s.verifiedSuccessRate?.let { "verifiedSuccessRate" to it }
         "spl" to s.spl
+        s.verifiedSpl?.let { "verifiedSpl" to it }
+        s.success1mRate?.let { "success1mRate" to it }
+        s.verifiedSuccess1mRate?.let { "verifiedSuccess1mRate" to it }
         "falseArrivalRate" to s.falseArrivalRate
         "collisionRunRate" to s.collisionRunRate
         "fallRate" to s.fallRate
         s.meanSecondsToSuccess?.let { "meanSecondsToSuccess" to it }
         s.meanChangesPerMinute?.let { "meanChangesPerMinute" to it }
+        s.meanModelCalls?.let { "meanModelCalls" to it }
+        s.meanModelCostUsd?.let { "meanModelCostUsd" to it }
     }
 
     /**
@@ -666,6 +806,16 @@ object Benchmark {
             val id = e["id"] as String
             val shortest = (e["shortest"] as Number).toFloat()
             for (r in e["runs"] as List<Map<String, Any?>>) {
+                val mu = (r["modelUsage"] as? Map<String, Any?>)?.let { m ->
+                    ModelUsage(
+                        calls = (m["calls"] as Number).toInt(),
+                        cacheHits = (m["cacheHits"] as Number).toInt(),
+                        failures = (m["failures"] as Number).toInt(),
+                        inputTokens = (m["inputTokens"] as Number).toLong(),
+                        outputTokens = (m["outputTokens"] as Number).toLong(),
+                        costUsd = (m["costUsd"] as Number).toDouble(),
+                    )
+                }
                 runs += RunRecord(
                     episode = id,
                     seed = (r["seed"] as Number).toLong(),
@@ -683,6 +833,13 @@ object Benchmark {
                     locatedSeconds = (r["locatedSeconds"] as Number?)?.toDouble(),
                     changesPerMinute = (r["changesPerMinute"] as Number?)?.toDouble(),
                     minClearanceMeters = (r["minClearanceMeters"] as Number?)?.toFloat(),
+                    verifiedSuccess = r["verifiedSuccess"] as? Boolean,
+                    verifiedSpl = (r["verifiedSpl"] as Number?)?.toFloat(),
+                    targetReadCorrectly = r["targetReadCorrectly"] as? Boolean,
+                    success1m = r["success1m"] as? Boolean,
+                    verifiedSuccess1m = r["verifiedSuccess1m"] as? Boolean,
+                    finalDistanceMeters = (r["finalDistanceMeters"] as Number?)?.toFloat(),
+                    modelUsage = mu,
                 )
             }
         }
@@ -749,9 +906,11 @@ object Benchmark {
 
     private const val MIN_BUILDINGS_FOR_CLUSTERING = 8
 
-    /** Which building a trip is in: a procedural or multi-floor building by its id, else the set's first word. */
+    /** Which building a trip is in: a procedural, multi-floor, or ProjectX building by its id, else the set's first word. */
     fun buildingOf(episode: String): String =
-        Regex("^((proc|mf)-(tune|test)-(proc|mf)-[a-z-]+?-\\d+)-").find(episode)?.groupValues?.get(1) ?: episode.substringBefore('-')
+        Regex("^((proc|mf)-(tune|test)-(proc|mf)-[a-z-]+?-\\d+)-").find(episode)?.groupValues?.get(1)
+            ?: Regex("^(px-(dev|sealed|real)-(sf|mf)-[a-z0-9-]+?-\\d+)-\\d+-").find(episode)?.groupValues?.get(1)
+            ?: episode.substringBefore('-')
 
     fun compare(
         baselineName: String,
