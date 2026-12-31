@@ -516,6 +516,28 @@ data class NavigationConfig(
     val glimpseRangeMeters: Float = 2.5f,
     val glimpseMaxAgeMillis: Long = 15_000,
     val glimpseReachedMeters: Float = 1.0f,
+
+    // ---------------------------------------------------------------- arrival (see DoorInspector)
+    /**
+     * Near a glimpse, turn to face it and look, for up to [doorLookMillis], before spending it. A
+     * reading made while facing it is placed where the LiDAR met the wall on its bearing, once two
+     * agree. Off by default.
+     */
+    val inspectsDoors: Boolean = false,
+    /** Start facing a glimpse from this close. */
+    val glimpseFaceMeters: Float = 1.8f,
+    val doorLookMillis: Long = 6_000,
+    val doorLookToleranceDegrees: Float = 12f,
+    /**
+     * With [inspectsDoors]: also stop to look at a door never read, when the numbering puts the
+     * destination within this of the user, at [expectedDoorMinConfidence] or better. 0 = never.
+     */
+    val expectedDoorLookMeters: Float = 0f,
+    val expectedDoorMinConfidence: Float = 0.5f,
+    /** A door looked at and not read is left alone, within this radius, for this long. */
+    val expectedDoorSpentRadiusMeters: Float = 2f,
+    val expectedDoorMemoryMillis: Long = 90_000,
+
     val glimpseSpentRadiusMeters: Float = 1.5f,
     val glimpseMemoryMillis: Long = 60_000,
     /**
