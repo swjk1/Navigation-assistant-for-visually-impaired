@@ -1,0 +1,94 @@
+--- a/my-app/navigation-core/src/main/kotlin/com/navassist/navcore/NavigationConfig.kt
++++ b/my-app/navigation-core/src/main/kotlin/com/navassist/navcore/NavigationConfig.kt
+@@ -516,6 +516,15 @@
+     val glimpseRangeMeters: Float = 2.5f,
+     val glimpseMaxAgeMillis: Long = 15_000,
+     val glimpseReachedMeters: Float = 1.0f,
++    /**
++     * Near a glimpse, turn to face it and look for up to [glimpseFaceMillis] before spending it.
++     * Walking past, a plate is read at a grazing angle, where depth returns nothing; square to the
++     * wall, depth can place it. Arrival still needs that placement. Off by default (pilot, `+face`).
++     */
++    val glimpseFaces: Boolean = false,
++    val glimpseFaceMeters: Float = 1.8f,
++    val glimpseFaceMillis: Long = 6_000,
++    val glimpseFaceToleranceDegrees: Float = 12f,
+     val glimpseSpentRadiusMeters: Float = 1.5f,
+     val glimpseMemoryMillis: Long = 60_000,
+     /**
+--- a/my-app/navigation-core/src/main/kotlin/com/navassist/navcore/NavigationEngine.kt
++++ b/my-app/navigation-core/src/main/kotlin/com/navassist/navcore/NavigationEngine.kt
+@@ -95,6 +95,10 @@
+     /** Where the destination's plate was read at its door (VERIFY_DESTINATION); null until then. */
+     private var verifiedDestination: Vec2? = null
+ 
++    /** When the glimpse now being faced was reached, and whether the turn towards it is done. */
++    private var facingSinceMillis: Long? = null
++    private var facedGlimpse = false
++
+     private var grid = OccupancyGrid(config)
+     private var inflated: InflatedGrid? = null
+ 
+@@ -584,7 +588,14 @@
+         // ---------------------------------------------------------- 7. arrival
+         // A glimpse is where to look, not where to arrive: once there, it has done its job - a
+         // placed reading has replaced it, or there is nothing to find and exploring resumes.
+-        semantics.targetSighting?.takeIf { it.glimpsed }?.let {
++        faceGlimpse(frame.pose, nowMillis)?.let { command ->
++            currentPath = emptyList()
++            return finish(
++                nowMillis, frame, command, null, null, mapConfidence,
++                stopReason = if (command == NavigationCommand.SCAN) StopReason.UNKNOWN_AHEAD else null,
++            )
++        }
++        if (!config.glimpseFaces) semantics.targetSighting?.takeIf { it.glimpsed }?.let {
+             if (it.worldPosition.toVec2().distanceTo(frame.pose.position2D) <= config.glimpseReachedMeters) semantics.spendGlimpse(nowMillis)
+         }
+         val glimpsed = semantics.targetSighting?.glimpsed == true
+@@ -643,6 +654,35 @@
+         )
+     }
+ 
++    /**
++     * Close to a glimpse, the command that looks at it squarely: turn to face it, then hold and
++     * look. Null when there is nothing to face. Its time up, the glimpse is spent.
++     */
++    private fun faceGlimpse(pose: Pose3D, nowMillis: Long): NavigationCommand? {
++        if (!config.glimpseFaces) return null
++        val glimpse = semantics.targetSighting?.takeIf { it.glimpsed }?.worldPosition?.toVec2()
++        val near = glimpse != null &&
++            (facingSinceMillis != null || glimpse.distanceTo(pose.position2D) <= config.glimpseFaceMeters)
++        if (near && glimpse != null) {
++            val since = facingSinceMillis ?: nowMillis.also { facingSinceMillis = it }
++            if (nowMillis - since <= config.glimpseFaceMillis) {
++                val error = GeometryUtils.angleDifference(pose.yawRadians, (glimpse - pose.position2D).yawRadians())
++                if (!facedGlimpse && abs(error) > GeometryUtils.degreesToRadians(config.glimpseFaceToleranceDegrees)) {
++                    return if (error > 0f) NavigationCommand.TURN_RIGHT else NavigationCommand.TURN_LEFT
++                }
++                facedGlimpse = true
++                return NavigationCommand.SCAN
++            }
++            semantics.spendGlimpse(nowMillis)
++        }
++        // Between approaches the turn starts afresh.
++        if (glimpse == null || near) {
++            facingSinceMillis = null
++            facedGlimpse = false
++        }
++        return null
++    }
++
+     // ================================================================= mapping helpers
+ 
+     /**
+--- a/my-app/navigation-sim/src/main/kotlin/com/navassist/sim/bench/BenchmarkCli.kt
++++ b/my-app/navigation-sim/src/main/kotlin/com/navassist/sim/bench/BenchmarkCli.kt
+@@ -250,6 +250,8 @@
+         "truth" to { s -> s.copy(truthBeliefs = true) },
+         // Room plates read without depth are placed where the LiDAR beam on their bearing met the wall.
+         "lidarplace" to { s -> s.copy(engineConfig = s.engineConfig.copy(lidarPlacesReadings = true)) },
++        // Turn to face a plate read without depth before giving up on it.
++        "face" to { s -> s.copy(engineConfig = s.engineConfig.copy(glimpseFaces = true)) },
+         // B1 through the subgoal machinery: a planner that always leaves the choice to the tactics.
+         "b1" to { s -> s.copy(longTermPlanner = { com.navassist.navcore.strategy.DefaultTacticsPlanner }) },
+         // The model baselines (paid; see advice/OpenAiClient.kt for the gates). Same candidates,

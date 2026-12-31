@@ -10,6 +10,9 @@ import com.navassist.sim.advice.NoisyOracleAdviser
 import com.navassist.sim.advice.OracleAdviser
 import com.navassist.sim.advice.OutageAdviser
 import com.navassist.sim.advice.SituationRecorder
+import com.navassist.sim.bench.designs.BaselineDesigns
+import com.navassist.sim.bench.designs.EvalModifiers
+import com.navassist.sim.bench.designs.MethodDesigns
 import com.navassist.sim.perception.PerceptionProfile
 import com.navassist.sim.sensor.DriftModel
 import com.navassist.sim.sensor.SensorRig
@@ -228,14 +231,13 @@ object Designs {
     val openAi: com.navassist.sim.advice.OpenAiClient by lazy { com.navassist.sim.advice.OpenAiClient() }
 
     /** A long-term planner with unread signs reported and arrival verified at the door, as b4 has. */
-    private fun withPlanner(s: SimSettings, planner: () -> com.navassist.navcore.strategy.LongTermPlanner) = s.copy(
+    fun withPlanner(s: SimSettings, planner: () -> com.navassist.navcore.strategy.LongTermPlanner) = s.copy(
         longTermPlanner = planner,
         perception = s.perception.copy(reportUnreadable = true),
         engineConfig = s.engineConfig.copy(arrivalRequiresVerification = true),
     )
 
-    /** Changes that stack on any design: "robot-rig-chest-c1+unread". */
-    val modifiers: Map<String, (SimSettings) -> SimSettings> = mapOf(
+    private val builtInModifiers: Map<String, (SimSettings) -> SimSettings> = mapOf(
         // Perception reports text seen but not read (SemanticObservation.UnreadSign).
         "unread" to { s -> s.copy(perception = s.perception.copy(reportUnreadable = true)) },
         // Perfect-if-visible perception: every sign in view and big enough is read, correctly, at once.
@@ -268,6 +270,20 @@ object Designs {
             )
         },
     )
+
+    /**
+     * Changes that stack on any design: "robot-rig-chest-c1+unread". The ones above, and those each
+     * part of the ProjectX work registers in its own file (bench/designs).
+     */
+    val modifiers: Map<String, (SimSettings) -> SimSettings> =
+        merged(builtInModifiers, MethodDesigns.modifiers, BaselineDesigns.modifiers, EvalModifiers.modifiers)
+
+    /** One table from several; a name in two of them is a mistake, not an override. */
+    internal fun merged(vararg tables: Map<String, (SimSettings) -> SimSettings>): Map<String, (SimSettings) -> SimSettings> {
+        val all = LinkedHashMap<String, (SimSettings) -> SimSettings>()
+        for ((name, change) in tables.flatMap { it.entries }) require(all.put(name, change) == null) { "modifier '$name' is registered twice" }
+        return all
+    }
 
     private const val ROBOT_PREFIX = "robot-"
     private const val ROBOT_SWEEP_DEGREES = 40f

@@ -39,3 +39,7 @@ fixtures/live_captures/
 # Source copy of the fine-tuned model. The packaged one lives in
 # my-app/modules/indoor-perception/android/src/main/assets/indoor_yolo26.onnx
 /best.onnx
+
+# ProjectX: each agent's live status notes, and files passed between their workspaces
+/projectx/STATUS-*.md
+/projectx/transfer/

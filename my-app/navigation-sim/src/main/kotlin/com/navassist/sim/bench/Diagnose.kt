@@ -143,7 +143,7 @@ object Diagnose {
             var lastStatus = ""
             var closest = Float.MAX_VALUE
             sim.listeners += { s, sample, snap ->
-                closest = minOf(closest, p.goals.minOf { (x, y) -> hypot(sample.body.x - x, sample.body.y - y) })
+                if (s.floor == p.episode.goalFloor) closest = minOf(closest, p.goals.minOf { (x, y) -> hypot(sample.body.x - x, sample.body.y - y) })
                 val st = "${snap.status}/${snap.command}" + (snap.stopReason?.let { "/$it" } ?: "")
                 if (st != lastStatus && (snap.status.name != "EXPLORING" || !lastStatus.startsWith("EXPLORING"))) {
                     lines += "      %6.1fs %s at (%.1f, %.1f), nearest goal %.1f m".format(

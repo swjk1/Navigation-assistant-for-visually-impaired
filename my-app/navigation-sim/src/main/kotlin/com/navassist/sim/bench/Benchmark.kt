@@ -97,7 +97,7 @@ data class RunRecord(
     val hits: List<String> = emptyList(),
     /** Seconds until the engine first believed it knew where the target was (NAVIGATING); null if never. */
     val locatedSeconds: Double? = null,
-    /** Closest the user ever came to a true destination, in metres (diagnostic). */
+    /** Closest the user ever came to a true destination while on its floor, in metres; null if never on it (diagnostic). */
     val closestMeters: Float? = null,
     /** Seconds spent in each engine state, as STATUS or STATUS/STOP_REASON (diagnostic). */
     val secondsByState: Map<String, Double> = emptyMap(),
@@ -333,9 +333,9 @@ object Benchmark {
         list
     }
 
-    /** One trip by its exact id, from the main set, the held-out malls, the procedural or multi-floor buildings. */
+    /** One trip by its exact id, from the main set, the held-out malls, the procedural, multi-floor or ProjectX buildings. */
     fun episodeNamed(id: String): Episode =
-        (episodes + heldOut + procedural + multiFloor).firstOrNull { it.id == id }
+        (episodes + heldOut + procedural + multiFloor + PxEpisodes.all).firstOrNull { it.id == id }
             ?: error("no episode '$id'; see --episodes (and --episodes --filter heldout)")
 
     /**
@@ -371,7 +371,9 @@ object Benchmark {
     }
 
     fun select(filter: String?): List<Episode> =
-        if (filter != null && "heldout" in filter) {
+        if (filter != null && filter.startsWith("px")) {
+            PxEpisodes.select(filter)
+        } else if (filter != null && "heldout" in filter) {
             heldOut.filter { filter == "heldout" || filter in it.id }
         } else if (filter != null && filter.startsWith("proc")) {
             procedural.filter { filter in it.id }
@@ -484,7 +486,8 @@ object Benchmark {
         val byState = LinkedHashMap<String, Double>()
         var lastSeconds = 0.0
         sim.listeners += { s, sample, _ ->
-            closest = minOf(closest, p.goals.minOf { (x, y) -> hypot(sample.body.x - x, sample.body.y - y) })
+            // On another floor the destination is far away, however near it looks on the plan.
+            if (s.floor == p.episode.goalFloor) closest = minOf(closest, p.goals.minOf { (x, y) -> hypot(sample.body.x - x, sample.body.y - y) })
             val state = sample.status.name + (sample.stopReason?.let { "/${it.name}" } ?: "")
             byState[state] = (byState[state] ?: 0.0) + (sample.seconds - lastSeconds)
             lastSeconds = sample.seconds
