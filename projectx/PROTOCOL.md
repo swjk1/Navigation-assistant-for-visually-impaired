@@ -1,7 +1,7 @@
 # ProjectX 2026 Evaluation Protocol (DRAFT — awaiting Task 2 cost quote & Leon approval)
 
 **Status:** Draft prepared 31 December 2026. Freeze target: **7 January 2027** (prior to `px-freeze` on 8 January and the single sealed run on 9–10 January).  
-**Sealed test set commit (`px/sealed`, local to `D:\nav-eval`, unpushed):** `fc8ca48a58f89566c1581cf071da28690b2ab861` (`fc8ca48`)  
+**Sealed test set commit (`px/sealed`, local to `D:\nav-eval`, unpushed):** `bed472778d9086e86fb1abd5fb9c9c2df8cf0f46` (`bed4727`)  
 **Analysis script:** `projectx/analysis/analyze.py` (fixed bootstrap seed `20260107`, 10,000 resamples).
 
 ---
@@ -23,11 +23,11 @@ All designs use the same robot and sensor rig (`robot-rig-chest-c1`), perception
 - **Sealed multi-floor (`px-sealed-mf`):** 60 buildings (2 trips each = 120 trips), balanced 50/50 known vs. unknown scheme (30 / 30).
 - **Real floor plans (optional, separate exploratory table):** pending Leon's decision after the KTH licence gap (see `STATUS-3.md`). If included, 10–20 floors chosen by a pre-written selection rule, 6 trips each; reported separately without pooled significance claims.
 - **Independent building RNG streams:** on `px-sealed-*`, `Benchmark.runOne` mixes `episodeId` with the logical seed index so buildings do not share identical initial RNG streams (preventing the cross-building seed-1/seed-2 correlation observed on `px-dev` and `proc`), while every design compared receives the exact same RNG stream for each `(episode, seed)` pair.
-- **Seed count (buildings preferred over seeds):** empirical paired variance on `fin-proc` (B1 vs. B4) and `px-dev` yields the following projected 95% CI half-widths for 120 SF / 60 MF buildings (2 trips/building):
-  - **3 seeds (preferred):** 720 SF runs / 360 MF runs per design; projected paired 95% CI half-width `±0.028` SPL (`±3.9` pp success) on SF, `±0.031` SPL (`±8.3` pp success) on MF.
-  - **2 seeds (cost fallback):** 480 SF / 240 MF runs; half-width `±0.033` SPL (`±4.4` pp) on SF, `±0.037` SPL (`±9.2` pp) on MF.
-  - **1 seed (tight-budget floor):** 240 SF / 120 MF runs; half-width `±0.046` SPL (`±5.7` pp) on SF, `±0.050` SPL (`±11.4` pp) on MF.
-  - Final seed count (`1`, `2`, or `3`) will be locked here before 7 January once Task 2's cost quote is approved; **every design compared uses the exact same buildings, trips, and seeds**.
+- **Seed count (buildings preferred over seeds):** empirical paired variance on the corrected reference runs (`px-ref-proc-b1` vs. `px-ref-proc-b4` for SF; `px-ref-mf-b4` vs. `px-ref-mf-truth` for MF, post-`9ab2139`) yields the following projected 95% CI half-widths for 120 SF / 60 MF buildings (2 trips/building), paired with Task 2's `gpt-4.1` dry-run SF cost quotes (`+fts` + `+rnav`; multi-floor `+rnav` is omitted since it has no lift behavior):
+  - **3 seeds (preferred):** 720 SF / 360 MF runs per design; projected paired 95% CI half-width `±0.027` SPL (`±3.2` pp success) on SF, `±0.025` SPL (`±5.7` pp success) on MF vs. B4 (`±0.048` SPL / `±10.7` pp vs. B1). Estimated SF LLM cost: `~$81.17` (`~$9.80` FTS + `~$71.37` ReasonNav).
+  - **2 seeds (cost fallback):** 480 SF / 240 MF runs; half-width `±0.033` SPL (`±3.8` pp) on SF, `±0.031` SPL (`±6.6` pp) on MF vs. B4. Estimated SF LLM cost: `~$54.11`.
+  - **1 seed (tight-budget floor):** 240 SF / 120 MF runs; half-width `±0.047` SPL (`±5.3` pp) on SF, `±0.044` SPL (`±8.7` pp) on MF vs. B4. Estimated SF LLM cost: `~$27.06`.
+  - Final seed count (`1`, `2`, or `3`) will be locked here before 7 January once Leon approves Task 2's model budget; **every design compared uses the exact same buildings, trips, and seeds**.
 
 ---
 
@@ -48,7 +48,7 @@ All designs use the same robot and sensor rig (`robot-rig-chest-c1`), perception
 3. Draw 10,000 bootstrap replicates by resampling buildings with replacement **within each building family** (preserving family counts) and computing the overall mean paired difference.
 4. Report the 95% percentile bootstrap interval and two-sided bootstrap p-value.
 5. **Primary test** (`+addr` vs. `+fts` on SF verified SPL): unadjusted two-sided $\alpha = 0.05$ (95% CI excluding 0).
-6. **Secondary tests** (Q1 baselines vs. `+nohints`; `+addr` vs. B1 and `+rnav`; MF `+addr` vs. B4; ablations `+addr-noarrive`, `+addr-nomoves`, `+addr-nolook`; ceilings `+perfect`, `oracle-rig-chest-c1`, `+truth`): report unadjusted 95% bootstrap CIs **and** Holm-Bonferroni step-down adjusted p-values across the pre-specified secondary family.
+6. **Secondary tests** (Q1 baselines vs. `+nohints`; `+addr` vs. B1, `+rnav`, and **`+fts+arrive`**—isolating what the joint belief adds when Follow the Signs receives the same arrival controller; MF `+addr` vs. B4; ablations `+addr-noarrive`, `+addr-nomoves`, `+addr-nolook`; ceilings `+perfect`, `oracle-rig-chest-c1`, `+truth`): report unadjusted 95% bootstrap CIs **and** Holm-Bonferroni step-down adjusted p-values across the pre-specified secondary family.
 
 ---
 
