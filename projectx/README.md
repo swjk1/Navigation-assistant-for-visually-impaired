@@ -104,6 +104,9 @@ Everything in the paper uses the robot with a chest camera and 2D LiDAR: `robot-
 
 Multi-floor: B1 13.9%, B4 37.0%, B4 with true beliefs 52.8% (+15.7).
 
+On the new development trips, B1 scores 85.6% success and 0.433 SPL on `px-dev-sf` (360 runs), and 8.3% and 0.032
+on `px-dev-mf` (144 runs). B1 cannot decide to take a lift, so it fails whenever the room is on another floor.
+
 So numbered floors are limited by **reading the plate**, malls by **route choice**, and multi-floor
 buildings partly by **beliefs**.
 
