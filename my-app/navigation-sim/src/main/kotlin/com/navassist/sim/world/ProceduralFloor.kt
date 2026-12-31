@@ -94,6 +94,12 @@ class ProceduralFloor(
     private val slotsSouth = (0 until roomsPerSide).filter { it != liftSlot }.map { it * roomWidth }
     private val slotsNorth = (0 until roomsPerSide).filter { i -> wings.none { it.slot == i } }.map { it * roomWidth }
 
+    /**
+     * Where a wing's own rooms begin. Declared before [rooms], whose numbering reads it: declared after,
+     * it was still 0 then, and each wing's first plates hung in mid-air across the main corridor.
+     */
+    private val wingRoomsStart = CORRIDOR + ROOM_DEPTH
+
     val rooms: List<Room> = number()
 
     /** Where to start: a point on the corridor centre line, a fraction of the way east. */
@@ -162,8 +168,6 @@ class ProceduralFloor(
         }
         return list
     }
-
-    private val wingRoomsStart = CORRIDOR + ROOM_DEPTH
 
     /** [WING_LETTER]: a letter for which half of the building the room is in. */
     private fun label(number: Int, x: Float): String =
