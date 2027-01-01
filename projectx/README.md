@@ -90,7 +90,8 @@ Everything in the paper uses the robot with a chest camera and 2D LiDAR: `robot-
 | B1: `robot-rig-chest-c1` | Exploration with number hints, no long-term planner |
 | B4: `...+b4` | B1 plus hypotheses and one-step information gain |
 | `...+perfect`, `...+truth`, `oracle-rig-chest-c1` | Ceilings: perfect reading, true beliefs, true route |
-| `...+addr` | The new method (Task 1) |
+| `...+addr` | The new method (Task 1). Includes `+arrive`, the arrival controller |
+| `...+recover+arrive+b4` | B4 with the same arrival step and navigation fixes: the fair multi-floor baseline |
 | `...+nohints` | Plain exploration, no use of numbers (Task 2) |
 | `...+fts`, `...+rnav` | Follow the Signs and ReasonNav-style (Task 2) |
 
