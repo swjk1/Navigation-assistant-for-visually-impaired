@@ -20,6 +20,9 @@ enum class Skill {
     /** Turn on the spot by [StrategicSubgoal.angleRadians] to bring the camera round. */
     ROTATE_IN_PLACE,
 
+    /** Walk to [StrategicSubgoal.targetPosition], a place already seen to be reachable. */
+    GO_TO_PLACE,
+
     /** Look all round where one stands: a full turn. */
     SCAN_INTERSECTION,
 

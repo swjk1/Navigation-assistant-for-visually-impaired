@@ -538,6 +538,27 @@ data class NavigationConfig(
     val expectedDoorSpentRadiusMeters: Float = 2f,
     val expectedDoorMemoryMillis: Long = 90_000,
 
+    // ---------------------------------------------------------------- address belief (see AddressBelief)
+    /**
+     * Keep what the camera has looked at, steer exploration by the long-term planner's belief when it has
+     * one, and stop at the door that belief points to. Off by default.
+     */
+    val beliefSteers: Boolean = false,
+    /** With [beliefSteers]: a place must hold this much of the belief to be worth stopping at. */
+    val beliefDoorMinWeight: Float = 0.35f,
+    /**
+     * A lift asked for a floor either goes there or stays: a display showing another floor names the one
+     * the user never left, so the map and everything read on it are kept. Off by default.
+     */
+    val liftStaysOrArrives: Boolean = false,
+
+    /**
+     * A subgoal beyond the local map is reached over the walked graph, not aimed at through whatever wall
+     * lies between; and one the user has stood still on for a while is given up as blocked, so that
+     * something else can move them. Off by default.
+     */
+    val subgoalsRecover: Boolean = false,
+
     val glimpseSpentRadiusMeters: Float = 1.5f,
     val glimpseMemoryMillis: Long = 60_000,
     /**

@@ -35,6 +35,12 @@ data class PlannerContext(
     val numberingTarget: com.navassist.navcore.geometry.Vec2? = null,
     /** The destination's plate has been read at its door: what is left is walking up to it. */
     val destinationVerified: Boolean = false,
+    /** The evidence ledger so far: every reading and detection, oldest first. */
+    val events: List<com.navassist.navcore.world.ObservationEvent> = emptyList(),
+    /** Every moment the camera could have read a plate; empty unless the engine keeps them. */
+    val looks: List<com.navassist.navcore.belief.Look> = emptyList(),
+    /** What the floor the trip began on turned out to be called; null until known. */
+    val startFloor: String? = null,
 )
 
 /**

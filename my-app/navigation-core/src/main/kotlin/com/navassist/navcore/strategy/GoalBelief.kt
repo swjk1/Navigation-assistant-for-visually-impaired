@@ -29,9 +29,10 @@ data class GoalBelief(val places: List<WeightedPlace>, val elsewhere: Float) {
 
 /**
  * One place the destination may be. [position] is in the engine's own frame; [floor] is the floor's
- * label as the agent has read it, or null for the floor it is on.
+ * label as the agent has read it, or null for the floor it is on. [beyond] marks a way on: the
+ * destination may be somewhere past it, not at it.
  */
-data class WeightedPlace(val position: Vec2, val floor: String?, val weight: Float)
+data class WeightedPlace(val position: Vec2, val floor: String?, val weight: Float, val beyond: Boolean = false)
 
 /** A planner that can say where it believes the destination is. */
 interface GoalBeliefSource {

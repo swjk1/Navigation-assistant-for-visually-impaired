@@ -93,9 +93,12 @@ class Landmark(
     val kind: LandmarkKind,
     firstPosition: Vec2,
     val firstSeenMillis: Long,
-    /** The floor it is on; landmarks are only ever associated within one floor. */
-    val floor: String? = null,
+    floor: String? = null,
 ) {
+    /** The floor it is on; landmarks are only ever associated within one floor. */
+    var floor: String? = floor
+        internal set
+
     var position: Vec2 = firstPosition
         private set
     var lastSeenMillis: Long = firstSeenMillis
@@ -161,6 +164,12 @@ class WorldModel {
     var floor: String? = null
 
     fun landmark(id: String): Landmark? = byId[id]
+
+    /** The floor walked so far without a name turned out to be [label]: nobody has moved. */
+    fun nameFloor(label: String) {
+        for (l in byId.values) if (l.floor == null) l.floor = label
+        floor = label
+    }
 
     private val eventsById = HashMap<String, ObservationEvent>()
 
