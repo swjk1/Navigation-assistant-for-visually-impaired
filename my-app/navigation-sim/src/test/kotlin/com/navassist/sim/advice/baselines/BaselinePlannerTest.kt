@@ -77,6 +77,15 @@ class BaselinePlannerTest {
         assertEquals("plate-1", both?.targetId)
     }
 
+    @Test fun aReadPlateIsNotOfferedAgainFromAnEarlierGlimpse() {
+        val glimpse = LandmarkView("plate-1", LandmarkKind.PLATE, null, Vec2(3f, 0f), 3f, 0, 1, 0, 0)
+        val read = LandmarkView("plate-2", LandmarkKind.PLATE, "106", Vec2(4.2f, 0f), 4.2f, 1, 1, 0, 0)
+        val here = FrontierView("here", Vec2(0.5f, 0f), 0.5f, 1f, 4)
+        assertNull(ReasonNavStylePlanner().decide(context(frontiers = listOf(here), landmarks = listOf(glimpse, read))))
+        val ahead = FrontierView("ahead", Vec2(8f, 0f), 8f, 1f, 4)
+        assertEquals("ahead", ReasonNavStylePlanner().decide(context(frontiers = listOf(here, ahead), landmarks = listOf(glimpse, read)))?.targetId)
+    }
+
     @Test fun signsSteerEveryTimeTheyAreAskedAndNeverSwitchOff() {
         val a = LandmarkView("a", LandmarkKind.PLATE, "204", Vec2(0f, 4f), 4f, 1, 1, 0, 0)
         val b = LandmarkView("b", LandmarkKind.PLATE, "206", Vec2(4f, 4f), 5f, 1, 1, 0, 0)

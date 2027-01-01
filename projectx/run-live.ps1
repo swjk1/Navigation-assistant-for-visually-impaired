@@ -33,7 +33,7 @@ if (-not $env:JAVA_HOME -and -not (Get-Command java -ErrorAction SilentlyContinu
 if ($env:JAVA_HOME) { Write-Host "Using Java from $env:JAVA_HOME" }
 
 if ($Stage -eq "pilot") { $filter = "px-dev-sf-proc-floor-digit-1001"; $cap = "0.50"; $expected = "about 0.03" }
-else { $filter = "px-dev-sf"; $cap = "5"; $expected = "about 1.35" }
+else { $filter = "px-dev-sf"; $cap = "5"; $expected = "about 2" }
 
 Write-Host "Stage '$Stage': gpt-4.1-mini, expected cost $expected USD. It stops calling the model once total spending reaches $cap USD."
 if ((Read-Host "Type yes to go ahead") -ne "yes") { Write-Host "Nothing was run."; exit 0 }
@@ -47,7 +47,7 @@ $env:OPENAI_PRICE_OUT = "1.6"
 $env:LLM_BUDGET_USD = $cap
 $env:NAV_LLM_ALLOW = "1"
 $env:NAV_LLM_DRY_RUN = "0"
-$env:BENCH_THREADS = "4"
+$env:BENCH_THREADS = "8"
 
 $sim = Join-Path $Work "my-app\navigation-sim"
 $out = Join-Path $Repo "projectx\live"

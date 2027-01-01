@@ -95,18 +95,20 @@ class ReasonNavStylePlanner(
 
     private fun entries(context: PlannerContext): List<Entry> = buildList {
         val landmarks = (context.snapshot.landmarks + context.snapshot.unreadSigns).distinctBy { it.id }
-        val plates = landmarks.filter { it.kind == LandmarkKind.PLATE }
+        // A door and its plate are one landmark to the paper's memory; and a plate glimpsed from afar, placed
+        // a metre out, is the same plate once it has been read.
+        val read = landmarks.filter { it.kind == LandmarkKind.PLATE && it.label != null }
+        val plates = landmarks.filter { it.kind == LandmarkKind.PLATE && (it.label != null || read.none { r -> r.position.distanceTo(it.position) <= SAME_DOOR_METERS }) }
         fun put(l: LandmarkView, type: String, hasPlate: Boolean) =
             add(Entry(l.id, index(l.id), type, l.position, l.label, l.distanceMeters, l.label != null || l.id in visited, hasPlate))
         for (l in landmarks) when (l.kind) {
             LandmarkKind.SIGN -> put(l, "sign", hasPlate = true)
-            LandmarkKind.PLATE -> put(l, "door", hasPlate = true)
-            // A door and its plate are one landmark to the paper's memory.
+            LandmarkKind.PLATE -> if (l in plates) put(l, "door", hasPlate = true)
             LandmarkKind.DOOR -> if (plates.none { it.position.distanceTo(l.position) <= SAME_DOOR_METERS }) put(l, "door", hasPlate = false)
             else -> Unit
         }
         for (f in context.snapshot.frontiers) {
-            add(Entry(f.id, index(f.id), "frontier", f.centroid, null, f.distanceMeters, visitedFrontiers.any { it.distanceTo(f.centroid) <= SAME_FRONTIER_METERS }, hasPlate = false))
+            add(Entry(f.id, index(f.id), "frontier", f.centroid, null, f.distanceMeters, f.distanceMeters <= HERE_METERS || visitedFrontiers.any { it.distanceTo(f.centroid) <= SAME_FRONTIER_METERS }, hasPlate = false))
         }
     }
 
@@ -120,13 +122,15 @@ class ReasonNavStylePlanner(
         appendLine("Going to an unvisited door or sign reads it; going to a frontier explores beyond it. Walking costs time, and passing a door usually reads it too.")
         appendLine("Axes in metres: east is +x, north is +z. The robot is at x %.1f, z %.1f.".format(here.x, here.z))
         appendLine("index,type,x,z,label,visited,metres away")
-        for (e in entries) appendLine("%d,%s,%.1f,%.1f,%s,%s,%.0f".format(e.index, e.type, e.at.x, e.at.z, e.label ?: "unread", if (e.visited) "yes" else "no", e.distance))
+        for (e in entries) appendLine("%d,%s,%.1f,%.1f,%s,%s,%.0f".format(e.index, e.type, e.at.x, e.at.z, e.label ?: if (e.type == "frontier") "-" else "unread", if (e.visited) "yes" else "no", e.distance))
         append("Which unvisited index should the robot go to next, to reach the goal soonest?")
     }
 
     private companion object {
         const val SAME_DOOR_METERS = 1.5f
         const val SAME_FRONTIER_METERS = 1.5f
+        /** An opening this close is where the robot stands: there is nothing to walk to. */
+        const val HERE_METERS = 1f
         const val WALK_METERS_PER_SECOND = 0.9f
     }
 }
