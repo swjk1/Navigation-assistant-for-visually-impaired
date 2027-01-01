@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File D:\nav\projectx\run-live.ps1 pilot    2 trips per method
 #   powershell -ExecutionPolicy Bypass -File D:\nav\projectx\run-live.ps1 dev      120 trips per method
 #
-# Needs JDK 21 and OPENAI_API_KEY set in Windows. The key is only read by the simulator, never printed or
+# Needs Java (Android Studio's copy will do) and OPENAI_API_KEY set in Windows. The key is only read by the simulator, never printed or
 # saved. Development buildings only: this script has no way to run the sealed ones.
 # Every reply is saved, so a run that stops can be started again without paying for the same calls twice.
 param(
@@ -20,6 +20,17 @@ if (-not $Work) { $Work = "$Repo-live" }
 if (-not $env:OPENAI_API_KEY) { $env:OPENAI_API_KEY = [Environment]::GetEnvironmentVariable("OPENAI_API_KEY", "User") }
 if (-not $env:OPENAI_API_KEY) { $env:OPENAI_API_KEY = [Environment]::GetEnvironmentVariable("OPENAI_API_KEY", "Machine") }
 if (-not $env:OPENAI_API_KEY) { Write-Host "OPENAI_API_KEY is not set in Windows. Nothing was run."; exit 1 }
+
+# Java: what the terminal knows, else the copy that comes with Android Studio, else an installed JDK.
+if ($env:JAVA_HOME -and -not (Test-Path (Join-Path $env:JAVA_HOME "bin"))) { $env:JAVA_HOME = "" }
+if (-not $env:JAVA_HOME -and -not (Get-Command java -ErrorAction SilentlyContinue)) {
+    $places = "$env:ProgramFiles\Android\Android Studio\jbr", "$env:LOCALAPPDATA\Programs\Android Studio\jbr",
+        "$env:ProgramFiles\Eclipse Adoptium\jdk-21*", "$env:ProgramFiles\Java\jdk-21*", "$env:ProgramFiles\Microsoft\jdk-21*"
+    $found = $places | ForEach-Object { Get-Item $_ -ErrorAction SilentlyContinue } | Where-Object { Test-Path (Join-Path $_.FullName "bin\java.exe") } | Select-Object -First 1
+    if (-not $found) { Write-Host "No Java was found. Install JDK 21 and run this again. Nothing was run."; exit 1 }
+    $env:JAVA_HOME = $found.FullName
+}
+if ($env:JAVA_HOME) { Write-Host "Using Java from $env:JAVA_HOME" }
 
 if ($Stage -eq "pilot") { $filter = "px-dev-sf-proc-floor-digit-1001"; $cap = "0.50"; $expected = "about 0.03" }
 else { $filter = "px-dev-sf"; $cap = "5"; $expected = "about 1.35" }
