@@ -95,6 +95,17 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
     /** Where the destination's plate was read at its door (VERIFY_DESTINATION); null until then. */
     private var verifiedDestination: Vec2? = null
 
+    private val inspector = com.navassist.navcore.planning.DoorInspector(config)
+
+    private val lookMap = com.navassist.navcore.belief.LookMap()
+
+    /** What the floor the trip began on is called; null until known. */
+    private var startFloorLabel: String? = null
+    private var changedFloor = false
+
+    /** The place on this floor the long-term planner believes most in, with its weight. */
+    private var believedDoor: Pair<Vec2, Float>? = null
+
     private var grid = OccupancyGrid(config)
     private var inflated: InflatedGrid? = null
 
@@ -205,6 +216,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         if (this.target == target) return
         this.target = target
         semantics.clearTargetSighting(forgetGlimpses = true)
+        inspector.reset()
         targetPlacements.clear()
         exploration.clearSelection()
         currentPath = emptyList()
@@ -238,6 +250,11 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         controller.reset()
         exploration.reset()
         semantics.reset()
+        inspector.reset()
+        lookMap.reset()
+        startFloorLabel = null
+        changedFloor = false
+        believedDoor = null
         topology.reset()
         world.reset()
         beliefs.reset()
@@ -325,8 +342,11 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         bearings: List<Vec2?> = emptyList(),
         elevations: List<Float?> = emptyList(),
     ) {
-        val observations = if (!config.lidarPlacesReadings || lidarEnds.isEmpty()) observations else observations.mapIndexed { i, o ->
+        val facingDoor = config.inspectsDoors && inspector.facing
+        val observations = if (!(config.lidarPlacesReadings || facingDoor) || lidarEnds.isEmpty()) observations else observations.mapIndexed { i, o ->
             val bearing = bearings.getOrNull(i)
+            // Placing by LiDAR while walking past is a separate experiment; here only the plate being faced.
+            if (!config.lidarPlacesReadings && !com.navassist.navcore.semantic.TargetMatcher.matches(o, target)) return@mapIndexed o
             // Numbered door plates only: a shop's name hangs over an open front the beam passes through.
             if (o is SemanticObservation.Room && o.worldPosition == null && bearing != null && com.navassist.navcore.semantic.TargetMatcher.numericPart(o.label) != null) {
                 val placed = placeByLidar(observerPose, bearing, elevations.getOrNull(i), cameraHeightOf(observerPose))
@@ -447,6 +467,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             return finish(nowMillis, frame, NavigationCommand.STOP, null, null, stopReason = StopReason.TRACKING_LOST)
         }
         if (lastTrackingGoodMillis == 0L) lastTrackingGoodMillis = nowMillis
+        if (config.beliefSteers) lookMap.note(frame.pose, world.floor, nowMillis)
         val trackingStable = nowMillis - lastTrackingGoodMillis >= config.trackingRecoveryMillis
         if (stateMachine.status == NavigationStatus.INITIALIZING ||
             (stateMachine.status == NavigationStatus.LOST_TRACKING && trackingStable)
@@ -558,6 +579,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             frontierNear = { at -> exploration.frontiers.firstOrNull { it.centroid.distanceTo(at) <= FRONTIER_TRACK_METERS }?.centroid },
             targetMatches = ::landmarkNamesTarget,
         )
+        if (config.subgoalsRecover && directive is com.navassist.navcore.strategy.SubgoalExecutor.Directive.HeadFor) executor.giveUpIfStill(frame.pose.position2D, nowMillis, walkedMeters)
         executor.verifiedLandmarkId?.let { id ->
             // Read at the door: arrival there is now allowed, by walking up to it as usual.
             executor.verifiedLandmarkId = null
@@ -569,7 +591,8 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         }
         goalOverride = directive is com.navassist.navcore.strategy.SubgoalExecutor.Directive.HeadFor
         val goal = if (directive is com.navassist.navcore.strategy.SubgoalExecutor.Directive.HeadFor) {
-            clampToGrid(frame.pose.position2D, directive.goal).also { currentGoal = it }
+            val hop = if (config.subgoalsRecover && !grid.contains(directive.goal)) nextHopTowards(frame.pose, directive.goal) else null
+            clampToGrid(frame.pose.position2D, hop ?: directive.goal).also { currentGoal = it }
         } else {
             resolveGoal(frame.pose, inflatedGrid, nowMillis, mapConfidence)
         }
@@ -584,7 +607,21 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         // ---------------------------------------------------------- 7. arrival
         // A glimpse is where to look, not where to arrive: once there, it has done its job - a
         // placed reading has replaced it, or there is nothing to find and exploring resumes.
-        semantics.targetSighting?.takeIf { it.glimpsed }?.let {
+        if (config.inspectsDoors) {
+            val look = inspector.step(
+                frame.pose, nowMillis,
+                glimpse = semantics.targetSighting?.takeIf { it.glimpsed }?.worldPosition?.toVec2(),
+                expected = expectedDoor(),
+            )
+            if (look.glimpseSpent) semantics.spendGlimpse(nowMillis)
+            if (look.command != null) {
+                currentPath = emptyList()
+                return finish(
+                    nowMillis, frame, look.command, null, null, mapConfidence,
+                    stopReason = if (look.command == NavigationCommand.SCAN) StopReason.UNKNOWN_AHEAD else null,
+                )
+            }
+        } else semantics.targetSighting?.takeIf { it.glimpsed }?.let {
             if (it.worldPosition.toVec2().distanceTo(frame.pose.position2D) <= config.glimpseReachedMeters) semantics.spendGlimpse(nowMillis)
         }
         val glimpsed = semantics.targetSighting?.glimpsed == true
@@ -641,6 +678,19 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             distanceToWaypointMeters = output.distanceToWaypointMeters,
             stopReason = output.stopReason,
         )
+    }
+
+    /**
+     * Where the numbering puts the destination's plate, if that is a door worth stopping at: sure
+     * enough, on a known wall, with nothing sighted yet and no other room's plate already read there.
+     */
+    private fun expectedDoor(): Vec2? {
+        if (config.expectedDoorLookMeters <= 0f || semantics.targetSighting != null) return null
+        believedDoor?.let { (at, weight) -> if (weight >= config.beliefDoorMinWeight && at.distanceTo(lastPose.position2D) <= config.expectedDoorLookMeters) return at }
+        val estimate = semantics.numberingEstimate(target) ?: return null
+        if (!estimate.sideKnown || estimate.confidence < config.expectedDoorMinConfidence) return null
+        if (semantics.numberingPlates().any { it.position.distanceTo(estimate.position) <= OTHER_DOOR_METERS }) return null
+        return estimate.position
     }
 
     // ================================================================= mapping helpers
@@ -763,7 +813,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             }
             if (config.lidarMarksObstacles) grid.observeOccupied(endCell.gx, endCell.gz)
         }
-        if (config.lidarPlacesReadings) {
+        if (config.lidarPlacesReadings || config.inspectsDoors) {
             lidarEnds.clear()
             for (i in 0 until scan.count) {
                 val range = scan.rangeMeters[i]
@@ -1369,9 +1419,18 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             executor.onFloorRead(label, nowMillis, walkedMeters)
             return
         }
-        world.floor = label
-        targetPlacements.clear()
         val riding = executor.active?.skill == com.navassist.navcore.strategy.Skill.TAKE_LIFT
+        if (config.liftStaysOrArrives && previous == null && (!riding || executor.liftRequest?.let { it != label } == true)) {
+            world.nameFloor(label)
+            lookMap.nameFloor(label)
+            if (!changedFloor) startFloorLabel = label
+            executor.onFloorRead(label, nowMillis, walkedMeters)
+            return
+        }
+        world.floor = label
+        changedFloor = true
+        believedDoor = null
+        targetPlacements.clear()
         if (previous != null || riding) {
             grid.clear()
             inflated = null
@@ -1390,6 +1449,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             farthestFromOrigin = 0f
             clearTargetRouteFailures()
             semantics.newFloor()
+            inspector.reset()
             verifiedDestination = null
             targetApproachPoint = null
             lastFrontierMillis = 0
@@ -1495,6 +1555,7 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             }
             com.navassist.navcore.strategy.Skill.ROTATE_IN_PLACE -> if (sub.angleRadians == null) null to "rotate needs an angle" else sub to null
             com.navassist.navcore.strategy.Skill.FOLLOW_NUMBERING -> if (sub.angleRadians == null) null to "follow_numbering needs a heading" else sub to null
+            com.navassist.navcore.strategy.Skill.GO_TO_PLACE -> if (sub.targetPosition == null) null to "go_to_place needs a place" else sub to null
             com.navassist.navcore.strategy.Skill.SCAN_INTERSECTION, com.navassist.navcore.strategy.Skill.STOP -> sub to null
         }
     }
@@ -1545,10 +1606,31 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
             beliefs = beliefs,
             numberingTarget = semantics.numberingEstimate(target)?.position,
             destinationVerified = verifiedDestination != null,
+            events = world.events,
+            looks = lookMap.all,
+            startFloor = startFloorLabel,
         )
-        val subgoal = planner.decide(context) ?: return
+        val subgoal = planner.decide(context)
+        if (config.beliefSteers) steerByBelief(planner, context, nowMillis)
+        if (subgoal == null) return
         if (subgoal.id.isNotBlank() && subgoal.id == executor.active?.id) return
         submitSubgoal(subgoal, nowMillis)
+    }
+
+    /** Hands the planner's belief about this floor to exploration, and its likeliest door to the inspector. */
+    private fun steerByBelief(planner: com.navassist.navcore.strategy.LongTermPlanner, context: com.navassist.navcore.strategy.PlannerContext, nowMillis: Long) {
+        val belief = (planner as? com.navassist.navcore.strategy.GoalBeliefSource)?.goalBelief(context) ?: return
+        val here = belief.places.filter { it.floor == null || it.floor == world.floor }
+        // Mass within a door's width of each place, so that a spread-out estimate still counts as one door.
+        val mass = here.map { p -> p to here.sumOf { q -> if (q.position.distanceTo(p.position) <= BELIEF_DOOR_METERS) q.weight.toDouble() else 0.0 }.toFloat() }
+            .sortedByDescending { it.second }
+        believedDoor = mass.firstOrNull { !it.first.beyond }?.let { it.first.position to it.second }
+        val peaks = ArrayList<Pair<Vec2, Float>>()
+        for ((p, m) in mass) {
+            if (peaks.size >= BELIEF_PEAKS) break
+            if (peaks.none { it.first.distanceTo(p.position) <= 2f * BELIEF_DOOR_METERS }) peaks += p.position to m
+        }
+        semantics.setPlan(peaks.map { (at, m) -> com.navassist.navcore.semantic.PlannerHypothesis(at, BELIEF_DOOR_METERS, m) }, nowMillis)
     }
 
     /**
@@ -1661,6 +1743,13 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
         const val VERIFIED_MATCH_METERS = 2f
         /** Two map placements of the destination agree when this close, within this long of each other. */
         const val TARGET_PLACEMENT_AGREE_METERS = 1f
+
+        /** Places this near one another are one door, for the belief. */
+        const val BELIEF_DOOR_METERS = 2f
+        const val BELIEF_PEAKS = 6
+
+        /** A plate read this close to where the destination was expected is another room's door. */
+        const val OTHER_DOOR_METERS = 1f
         const val TARGET_PLACEMENT_MEMORY_MILLIS = 30_000L
         /** Room plates hang no higher than this (signage standards put their centre at 1.2-1.5 m). */
         const val PLATE_HIGHEST_METERS = 1.6f

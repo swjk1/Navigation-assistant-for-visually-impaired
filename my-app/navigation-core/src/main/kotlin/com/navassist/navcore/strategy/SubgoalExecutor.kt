@@ -79,6 +79,21 @@ class SubgoalExecutor(private val world: WorldModel, private val topology: Topol
         exitingLift = false
     }
 
+    private var stillAt: Vec2? = null
+    private var stillSinceMillis = 0L
+
+    /** Called while walking somewhere: standing in one spot for too long means the way is blocked. */
+    fun giveUpIfStill(here: Vec2, nowMillis: Long, walkedMeters: Float) {
+        val at = stillAt
+        if (at == null || here.distanceTo(at) > STILL_METERS || stillSinceMillis < startMillis) {
+            stillAt = here
+            stillSinceMillis = nowMillis
+        } else if (nowMillis - stillSinceMillis >= STILL_GIVE_UP_MILLIS) {
+            end(OutcomeStatus.BLOCKED, "not moving for ${STILL_GIVE_UP_MILLIS / 1000} s", nowMillis, walkedMeters)
+            stillAt = null
+        }
+    }
+
     /** The tactical layer could (or could not) find a route this frame. */
     fun reportRoute(found: Boolean, nowMillis: Long, walkedMeters: Float) {
         val sub = active ?: return
@@ -139,7 +154,7 @@ class SubgoalExecutor(private val world: WorldModel, private val topology: Topol
                     Directive.Turn(if (want >= 0f) NavigationCommand.TURN_RIGHT else NavigationCommand.TURN_LEFT)
                 }
             }
-            Skill.GO_TO_NODE -> {
+            Skill.GO_TO_NODE, Skill.GO_TO_PLACE -> {
                 val goal = sub.targetPosition ?: return endFailed("no position", nowMillis, walkedMeters)
                 if (pose.position2D.distanceTo(goal) <= REACHED_METERS) {
                     end(OutcomeStatus.SUCCEEDED, "reached", nowMillis, walkedMeters)
@@ -312,6 +327,8 @@ class SubgoalExecutor(private val world: WorldModel, private val topology: Topol
         /** A lift is waited for at its door this long, ride included, before giving up. */
         const val LIFT_WAIT_MILLIS = 60_000L
         const val ROUTE_GIVE_UP_MILLIS = 6_000L
+        const val STILL_METERS = 0.3f
+        const val STILL_GIVE_UP_MILLIS = 9_000L
         val FULL_TURN = (2.0 * Math.PI).toFloat()
         val HALF_TURN = Math.PI.toFloat()
         val TURN_TOLERANCE = GeometryUtils.degreesToRadians(10f)
