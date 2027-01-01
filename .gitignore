@@ -43,3 +43,6 @@ fixtures/live_captures/
 # ProjectX: each agent's live status notes, and files passed between their workspaces
 /projectx/STATUS-*.md
 /projectx/transfer/
+
+# ProjectX: results and model replies copied back from a live run
+/projectx/live/

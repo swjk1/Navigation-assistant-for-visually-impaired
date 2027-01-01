@@ -1619,6 +1619,10 @@ class NavigationEngine(val config: NavigationConfig = NavigationConfig()) {
 
     /** Hands the planner's belief about this floor to exploration, and its likeliest door to the inspector. */
     private fun steerByBelief(planner: com.navassist.navcore.strategy.LongTermPlanner, context: com.navassist.navcore.strategy.PlannerContext, nowMillis: Long) {
+        (planner as? com.navassist.navcore.strategy.SteeringSource)?.let {
+            semantics.setPlan(it.steering(context), nowMillis)
+            return
+        }
         val belief = (planner as? com.navassist.navcore.strategy.GoalBeliefSource)?.goalBelief(context) ?: return
         val here = belief.places.filter { it.floor == null || it.floor == world.floor }
         // Mass within a door's width of each place, so that a spread-out estimate still counts as one door.

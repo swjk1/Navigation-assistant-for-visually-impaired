@@ -34,6 +34,15 @@ data class GoalBelief(val places: List<WeightedPlace>, val elsewhere: Float) {
  */
 data class WeightedPlace(val position: Vec2, val floor: String?, val weight: Float, val beyond: Boolean = false)
 
+/**
+ * A planner that names regions to head for and leaves the frontier to the tactical layer: the highest
+ * confidence region of a published method, say. Used only with NavigationConfig.beliefSteers, in place
+ * of the peaks of [GoalBeliefSource.goalBelief].
+ */
+interface SteeringSource {
+    fun steering(context: PlannerContext): List<com.navassist.navcore.semantic.PlannerHypothesis>
+}
+
 /** A planner that can say where it believes the destination is. */
 interface GoalBeliefSource {
     /**

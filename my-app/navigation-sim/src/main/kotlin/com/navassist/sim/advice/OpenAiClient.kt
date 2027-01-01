@@ -43,6 +43,14 @@ class OpenAiClient(
     private val budgetUsd: Double = System.getenv("LLM_BUDGET_USD")?.toDouble() ?: 1.0,
     private val minIntervalMillis: Long = 200,
 ) {
+    /** What one question used: a cached reply costs nothing but still reports its tokens. */
+    data class Used(val inputTokens: Long, val outputTokens: Long, val costUsd: Double, val cached: Boolean)
+
+    private val used = ThreadLocal<Used?>()
+
+    /** What this thread's latest question used; null when it was not answered. */
+    fun lastUsed(): Used? = used.get()
+
     val requests = AtomicInteger()
     val cacheHits = AtomicInteger()
     val failures = AtomicInteger()
@@ -149,10 +157,13 @@ class OpenAiClient(
         estimatedOutput: Int,
         price: (Long, Long) -> Double?,
     ): String? {
+        used.set(null)
         val file = File(File(cacheDir, "openai-$api-$model"), sha256(body) + ".json")
         if (file.exists()) {
             cacheHits.incrementAndGet()
-            return file.readText()
+            val text = file.readText()
+            usage(text)?.let { (i, o) -> used.set(Used(i, o, price(i, o) ?: 0.0, cached = true)) }
+            return text
         }
         val tokensIn = (body.length / CHARS_PER_TOKEN).toLong()
         if (dryRun) {
@@ -194,6 +205,7 @@ class OpenAiClient(
                     val text = response.body()
                     val (usedIn, usedOut) = usage(text) ?: (tokensIn to estimatedOutput.toLong())
                     price(usedIn, usedOut)?.let { charge(it) }
+                    used.set(Used(usedIn, usedOut, price(usedIn, usedOut) ?: 0.0, cached = false))
                     latencies += latency
                     file.parentFile.mkdirs()
                     file.writeText(text)

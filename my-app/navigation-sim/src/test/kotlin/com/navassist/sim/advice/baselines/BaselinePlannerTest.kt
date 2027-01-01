@@ -59,6 +59,38 @@ class BaselinePlannerTest {
         assertEquals("west", planner.decide(context(now = 1000, outcomes = listOf(outcome)))?.targetId)
     }
 
+    @Test fun aVerificationUnderWayIsLeftToFinish() {
+        val verifying = StrategicSubgoal("v", Skill.VERIFY_DESTINATION, "plate-1")
+        val seen = context().copy(targetLandmarks = listOf("plate-1"))
+        for (planner in listOf<LongTermPlanner>(FollowTheSignsPlanner(), ReasonNavStylePlanner())) {
+            assertEquals(Skill.VERIFY_DESTINATION, planner.decide(seen)?.skill)
+            assertNull(planner.decide(seen.copy(active = verifying)))
+        }
+    }
+
+    @Test fun aDoorIsInspectedByItsPlateAndApproachedWithoutOne() {
+        val door = LandmarkView("door-1", LandmarkKind.DOOR, null, Vec2(3f, 0f), 3f, 0, 1, 0, 0)
+        val plate = LandmarkView("plate-1", LandmarkKind.PLATE, null, Vec2(3.5f, 0f), 3.5f, 0, 1, 0, 0)
+        assertEquals(Skill.GO_TO_LANDMARK, ReasonNavStylePlanner().decide(context(frontiers = emptyList(), landmarks = listOf(door)))?.skill)
+        val both = ReasonNavStylePlanner().decide(context(frontiers = emptyList(), landmarks = listOf(door, plate)))
+        assertEquals(Skill.INSPECT_ROOM_LABEL, both?.skill)
+        assertEquals("plate-1", both?.targetId)
+    }
+
+    @Test fun signsSteerEveryTimeTheyAreAskedAndNeverSwitchOff() {
+        val a = LandmarkView("a", LandmarkKind.PLATE, "204", Vec2(0f, 4f), 4f, 1, 1, 0, 0)
+        val b = LandmarkView("b", LandmarkKind.PLATE, "206", Vec2(4f, 4f), 5f, 1, 1, 0, 0)
+        val planner = FollowTheSignsPlanner()
+        val timeouts = (1..3).map { ActionOutcome("$it", Skill.EXPLORE_FRONTIER, "east", OutcomeStatus.TIMED_OUT, "slow", 0f, 8000, emptyList(), 1000) }
+        for (t in 0L..5L) {
+            val c = context(now = t * 10_000, landmarks = listOf(a, b), outcomes = timeouts)
+            planner.decide(c)
+            assertEquals("east", planner.lastAnswer)
+            assertTrue(planner.steering(c).single().position.x > 0f)
+        }
+        assertEquals(planner.consulted, planner.steered)
+    }
+
     @Test fun activeBehaviorsAreNotSuperseded() {
         val activeFrontier = StrategicSubgoal("in-progress", Skill.EXPLORE_FRONTIER, "east")
         val activeInspection = StrategicSubgoal("reading", Skill.INSPECT_ROOM_LABEL, "door")
