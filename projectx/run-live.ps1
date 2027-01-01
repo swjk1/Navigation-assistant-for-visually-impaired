@@ -8,10 +8,13 @@
 # Every reply is saved, so a run that stops can be started again without paying for the same calls twice.
 param(
     [Parameter(Mandatory = $true)][ValidateSet("pilot", "dev")][string]$Stage,
-    [string]$Repo = (Split-Path -Parent $PSScriptRoot),
-    [string]$Work = "$(Split-Path -Parent $PSScriptRoot)-live"
+    [string]$Repo = "",
+    [string]$Work = ""
 )
 $ErrorActionPreference = "Stop"
+# Worked out here, not in the defaults above: Windows PowerShell 5 does not know the script's folder there yet.
+if (-not $Repo) { $Repo = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path) }
+if (-not $Work) { $Work = "$Repo-live" }
 
 # A terminal opened before the key was set does not have it yet.
 if (-not $env:OPENAI_API_KEY) { $env:OPENAI_API_KEY = [Environment]::GetEnvironmentVariable("OPENAI_API_KEY", "User") }
@@ -44,9 +47,11 @@ try {
     $ErrorActionPreference = "Continue"
     foreach ($method in "fts", "rnav") {
         $name = "t2-live-$Stage-$method"
+        Remove-Item "benchmarks\$name.json" -ErrorAction SilentlyContinue
         & .\gradlew.bat run --console=plain "--args=--benchmark --name $name --design robot-rig-chest-c1+$method --seeds 1 --filter $filter" 2>&1 |
             ForEach-Object { "$_" } | Tee-Object -FilePath (Join-Path $out "$name.log")
         if (Test-Path "benchmarks\$name.json") { Copy-Item "benchmarks\$name.json" $out -Force }
+        else { Write-Host "The $method run did not finish. What it printed is in $out\$name.log"; exit 1 }
     }
     $cache = "benchmarks\llm-cache\openai-responses-gpt-4.1-mini"
     if (Test-Path $cache) { Compress-Archive -Path $cache -DestinationPath (Join-Path $out "replies.zip") -Force }
