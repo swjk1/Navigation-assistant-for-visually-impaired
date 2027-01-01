@@ -1,15 +1,61 @@
-# ProjectX 2026 paper: shared brief
+# ProjectX 2026: finding a room on the first visit
 
-Read this first, then your own task file. Leon approved the plan on 31 December; section 9 lists what is
-still open.
+A robot enters a building it has never seen, with no map, and must find a named room from door plates and signs.
+This folder holds the plan, protocol, analysis and drafts for a paper that compares earlier methods and a new one
+under the same conditions. Everything is simulated.
+
+## Status, 31 December 2026
+
+| Part | State |
+|---|---|
+| Our method, Address (`+addr`) | Built. Used all 20 tuning passes, so it no longer changes |
+| Follow the Signs (`+fts`) | Built and run with a model (gpt-4.1-mini) on the development trips |
+| ReasonNav-style (`+rnav`) | Runs with a model, but not ready to compare: see below |
+| Metrics, statistics, sealed test buildings | Built. The test buildings stay out of this repository until the final run |
+| Protocol | Draft, to be frozen on 7 January |
+
+**Development results**, one floor: the same 120 trips in 60 buildings, one run each (seed 1).
+
+| Method | Success | SPL | Address minus this, SPL |
+|---|---:|---:|---:|
+| Plain exploration (`+nohints`) | 85.8% | 0.415 | |
+| Follow the Signs (`+fts`) | 86.7% | 0.441 | +0.133 (+0.059 to +0.208) |
+| B1, the engine before this work | 91.7% | 0.489 | |
+| B1 with the arrival step (`+arrive`) | 92.5% | 0.553 | |
+| **Address (`+addr`)** | **93.3%** | **0.575** | |
+
+Over three runs of each trip, Address scores 93.9% and 0.560, against 91.9% and 0.541 for B1 with the arrival step. That
+difference is not significant: +0.019 SPL (-0.005 to +0.043). On one floor, then, turning to read the plate accounts for most
+of our gain over B1. Across floors the belief matters: Address succeeds on 65.3% of trips, against 49.3% for B4 with
+the same arrival step (+16.0 points, +5.6 to +27.1; 48 trips in 24 buildings, three runs each).
+
+**Limits**
+
+- The methods were tuned on these buildings, so expect smaller numbers on new ones.
+- ReasonNav-style's first run scored 64.2% and 0.341, below plain exploration, and 610 of its 928 inspections read
+  nothing. Our adaptation is the likely cause, so this is not a result about ReasonNav.
+- OpenAI refused 2 of 1,247 calls for `+fts` and 19 of 2,835 for `+rnav`. The robot explored as usual for those steps.
+- The baselines were finished by the author of Address. Every change was meant to make them stronger.
+
+Files: `px-dev-sf-*` and `px-dev-mf-*` in `my-app/navigation-sim/benchmarks/`. The `+nohints` row was run before its code
+was committed and will be rerun when the code is frozen.
+
+The rest of this page is the working brief.
+
+## Who does what
+
+Read this page first, then your own task file. Section 9 lists what is still open.
 
 | File | Owner | Size | Scope |
 |---|---|---|---|
-| `TASK-1-method.md` | Claude (this chat) | largest | Shared scaffold, the new method, ablations, integration, paper assembly |
-| `TASK-2-baselines.md` | Agent 2 | medium | Fair reimplementations of Follow the Signs and ReasonNav |
+| `TASK-1-method.md` | Claude | largest | Shared scaffold, the new method, ablations, integration, paper assembly |
+| `TASK-2-baselines.md` | Claude, taken over from Agent 2 on 31 December | medium | Fair reimplementations of Follow the Signs and ReasonNav |
 | `TASK-3-evaluation.md` | Agent 3 | medium | Metrics, sealed test buildings, real floor plans, statistics, the final run |
 
-Task 3 is separate from Task 1 on purpose: whoever builds the method must not see the test buildings.
+Task 3 is separate from Tasks 1 and 2 on purpose: whoever builds or tunes a method must not see the test buildings.
+
+Also here: `PROTOCOL.md` (evaluation protocol), `analysis/` (statistics and figures), `paper/` (drafts), and
+`run-live.ps1` (the paid model runs, on development trips only).
 
 ## 1. What is being submitted
 
@@ -53,8 +99,9 @@ sealed test results.** A null result is reported as a null result.
 
 ## 3. The repo
 
-`D:\nav` (GitHub `swjk1/Navigation-assistant-for-visually-impaired`). Work starts from branch `px/main`, which is
-`planner-v2` at `f34a602` plus the scaffold. Neither is on GitHub.
+`D:\nav` (GitHub `swjk1/Navigation-assistant-for-visually-impaired`). The shared branch is `px/main`, which
+started from `planner-v2` at `f34a602`. Both are on GitHub, with `px/method`, `px/baselines` and `px/eval`. `px/sealed` holds the
+test buildings and is not, until the final run is done.
 
 All paths below are under `my-app/`. Kotlin packages abbreviate to:
 
@@ -73,7 +120,7 @@ All paths below are under `my-app/`. Kotlin packages abbreviate to:
 | `CORE/semantic/{RoomNumberModel,SemanticHintStore}.kt` | Numbering fit; sightings and "glimpses" (plates read without a position) |
 | `SIM/bench/Benchmark.kt` | Episodes, `select`, `runOne`, `RunRecord`, result files |
 | `SIM/bench/BenchmarkCli.kt` | `Designs`: named designs and `+modifiers` |
-| `SIM/advice/` | Model clients, the current Follow the Signs stand-in, prompts |
+| `SIM/advice/` | Model clients and prompts. `baselines/` holds Follow the Signs and ReasonNav-style |
 | `SIM/world/{ProceduralFloor,MultiFloorBuilding}.kt` | Generated buildings |
 | `SIM/perception/PerceptionModel.kt` | Simulated plate reading: 85% read rate, 8% misread |
 | `docs/RELATED_WORK.md`, `docs/LAYERED_NAVIGATION_DESIGN.md` | Literature notes; design and results to date |
@@ -93,7 +140,8 @@ Everything in the paper uses the robot with a chest camera and 2D LiDAR: `robot-
 | `...+addr` | The new method (Task 1). Includes `+arrive`, the arrival controller |
 | `...+recover+arrive+b4` | B4 with the same arrival step and navigation fixes: the fair multi-floor baseline |
 | `...+nohints` | Plain exploration, no use of numbers (Task 2) |
-| `...+fts`, `...+rnav` | Follow the Signs and ReasonNav-style (Task 2) |
+| `...+fts`, `...+rnav` | Follow the Signs and ReasonNav-style, asking a model (Task 2). Paid |
+| `...+fts-rule`, `...+rnav-near` | The same with a fixed rule in place of the model. Free |
 
 ### Numbers to know (3 seeds)
 
@@ -139,14 +187,17 @@ Filters: none = school, mall and simple scenes; `heldout`; `proc`; `mf`; `px-dev
 `--filter px-dev --episodes`.
 Core tests: `gradlew test` in `my-app/navigation-core`.
 
-Leon's PC is short of memory. Set `BENCH_THREADS=3`, cap the heap at 2 GB, and **run one benchmark at a time
+Model runs (`+fts`, `+rnav`) cost money and need an OpenAI key set in Windows. `run-live.ps1 pilot` runs two trips per
+method, `run-live.ps1 dev` all 120; each shows the expected cost and asks first. Replies are saved and reused.
+
+The PC is short of memory. Set `BENCH_THREADS=3`, cap the heap at 2 GB, and **run one benchmark at a time
 across all agents**. Task 1 runs its benchmarks in its own cloud workspace.
 
 ## 4. Rules for every agent
 
 1. **Own copy, own branch, own files.** See "Where each agent works" below. Edit only the files your task lists.
-2. **Commit on your own branch only.** `git push origin px/<yours>` goes to Leon's `D:\nav`, not to GitHub. Never
-   add a GitHub remote, touch `main` or `planner-v2`, or rewrite history unless Leon asks.
+2. **Commit on your own branch only.** `git push origin px/<yours>` goes to `D:\nav`, not to GitHub. Only
+   Task 1 pushes to GitHub, when Leon asks, and never `px/sealed`. Do not touch `main` or `planner-v2`, or rewrite history unless Leon asks.
 3. **No paid model calls without Leon's approval of a quoted cost.** Use `NAV_LLM_DRY_RUN=1` first. Live calls
    need `NAV_LLM_ALLOW=1` and `LLM_BUDGET_USD`. Never print or commit a key.
 4. **No ground truth in a design.** A planner may read `PlannerContext` only. `Adviser.advise` also receives the
@@ -165,7 +216,8 @@ across all agents**. Task 1 runs its benchmarks in its own cloud workspace.
 | Agent | Folder | Branch |
 |---|---|---|
 | Task 1 | Its own cloud workspace | `px/method` |
-| Task 2 | `D:\nav-baselines` | `px/baselines` |
+| Task 2 | Task 1's cloud workspace since 31 December. `D:\nav-baselines` is no longer used | `px/baselines` |
+| Model runs | `D:\nav-live`, made by `run-live.ps1` | `px/baselines` |
 | Task 3 | `D:\nav-eval` | `px/eval`, and `px/sealed` |
 
 Leon makes the two copies once:
@@ -276,19 +328,15 @@ Never cut the frozen protocol, the primary comparison or verified success.
   what was looked at and not read; an arrival controller for unread plates; a matched comparison.
   Expected-time planning, information gain and model-proposed hypotheses are borrowed or already in the repo.
 
-## 9. Decisions Leon must make
+## 9. Open decisions
 
-- [ ] A model and a spending cap for Task 2, once it quotes a cost
-- [ ] Real floor plans: KTH set, Waterloo buildings, or neither
-- [ ] Which agents take Tasks 2 and 3
+- [ ] The model for the final run: gpt-4.1-mini, or a stronger one at about five times the cost
+- [ ] The spending cap for the final run
+- [ ] Approve `PROTOCOL.md` before it is frozen on 7 January
+- [ ] Real floor plans: a stretch goal, only if time allows
 
-**Settled on 31 December**
+**Settled**
 
-- The split, the topic, and local branches with nothing sent to GitHub. The primary comparison is agreed as a
-  starting point; it becomes final in the frozen protocol.
-- Advisor: the team is contacting one. The signed note is still outstanding.
-- Team: Leon has a teammate, so the two-person minimum is met.
-- Submission form: confirmed, see section 1.
-- AI assistance: the guidelines do not mention it, and Leon decided not to ask. APA 7 style, which the paper
-  must follow, asks authors to describe generative AI use, so the draft will carry a short statement for
-  Leon to keep or cut.
+- The split into tasks, the topic, and the primary comparison, which becomes final in the frozen protocol.
+- The submission form (section 1).
+- The paper follows APA 7, which asks authors to describe generative AI use. It will carry that statement.

@@ -92,7 +92,7 @@ controller also writes `controllers/sim_replay/replay.log`.
 | Modelled | Not modelled |
 |---|---|
 | Axis-aligned walls, furniture, doors, glass, dark surfaces, floor openings | Curved or diagonal geometry |
-| Multi-storey buildings: stairs as steps (up is in the way, down is a drop), escalators, atriums | Climbing stairs or riding a lift: a run stays on one floor |
+| Multi-storey buildings: stairs as steps (up is in the way, down is a drop), escalators, atriums | Climbing stairs or riding escalators. Lifts can be ridden only in the generated multi-floor buildings |
 | Portrait phone at chest height, pitch, walking sway | The phone rolling, or being put in a pocket |
 | Depth: z-depth in mm, sensor orientation, range-squared noise, dropouts, grazing-angle loss, flying pixels at edges, glass seen through, 15 Hz one frame late | ARCore's own depth smoothing and temporal filtering; noise calibrated on a real device |
 | Tracking loss windows; pose drift (`drift-mild`, `drift-strong`: yaw and scale error, occasional relocalisation) | Visual loop closure |
@@ -165,6 +165,32 @@ The design being built is `../docs/LAYERED_NAVIGATION_DESIGN.md`. In the simulat
 - **Comparisons** (`--compare A.json B.json`) give a second interval resampling whole buildings when
   there are at least 8 (the procedural and multi-floor sets), since trips in one building are not
   independent either.
+
+## ProjectX designs
+
+The research in [`../../projectx/`](../../projectx/README.md) compares these on `robot-rig-chest-c1`. They stack with
+`+` like the rest, and are registered in `bench/designs/`.
+
+| Modifier | What it is |
+|---|---|
+| `+addr` | Address: one belief over room numbering and unseen layout (`AddressBelief`, `AddressPlanner`), with the arrival step |
+| `+addr-noarrive`, `+addr-nomoves`, `+addr-nolook` | Address with one part removed |
+| `+arrive` | The arrival step alone: turn to face a door whose plate was not read, and place it by LiDAR |
+| `+recover` | Navigation fixes any planner may use. `+recover+arrive+b4` is the fair multi-floor baseline |
+| `+nohints` | Plain exploration, with the engine's own use of room numbers off |
+| `+fts`, `+fts-rule` | Follow the Signs, asking a model, or with a fixed rule in its place (free) |
+| `+rnav`, `+rnav-near` | ReasonNav-style, asking a model, or always taking the nearest landmark (free) |
+| `+truth` | Ceiling: B4 given the true hypotheses |
+| `+read-half`, `+read-double`, `+limit-900` | Half or double the missed plates; a longer time limit |
+
+- **Development trips:** `--filter px-dev-sf` (120 trips, 60 buildings, one floor) and `--filter px-dev-mf` (48 trips,
+  24 buildings). Anything may be tuned on these. The test buildings are not in this repository yet.
+- **Running `+fts` and `+rnav`:** they are paid and use the gates described above. On Windows,
+  `../../projectx/run-live.ps1` sets them, shows the expected cost and asks first. Each trip's calls, tokens and cost
+  are saved in the result file.
+- **Results on generated buildings from before 31 December 2026 are void.** Until commit `9ab2139` some room plates in
+  side wings hung in mid-air. That covers `fin-proc-*`, `fin-mf-*`, `ph1-*` and the trained scorer `+p`. Use `px-ref-*`
+  and `px-dev-*`.
 
 ## Benchmark
 

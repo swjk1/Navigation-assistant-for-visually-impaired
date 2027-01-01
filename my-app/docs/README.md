@@ -18,6 +18,8 @@ Kept up to date. If one of these disagrees with the code, the document is wrong.
 | Consuming the perception contract | [`perception/TEAMMATE_INTEGRATION.md`](perception/TEAMMATE_INTEGRATION.md) |
 | Hybrid YOLO / OCR / VLM design | [`perception/HYBRID_YOLO_OCR_VLM.md`](perception/HYBRID_YOLO_OCR_VLM.md) |
 | Camera permission behaviour | [`perception/CAMERA_PERMISSIONS_NOTE.md`](perception/CAMERA_PERMISSIONS_NOTE.md) |
+| Simulator, benchmark and designs | [`../navigation-sim/README.md`](../navigation-sim/README.md) |
+| Research on first-visit navigation: brief, protocol, results | [`../../projectx/README.md`](../../projectx/README.md) |
 | Similar research, summarised | [`RELATED_WORK.md`](RELATED_WORK.md) |
 
 ## Plans

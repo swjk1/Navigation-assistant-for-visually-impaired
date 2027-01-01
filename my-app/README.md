@@ -89,6 +89,7 @@ modules/
   indoor-perception/    Owns the ARCore session. YOLO (ONNX) + ML Kit OCR
   navigation-native/    ARCore pose/depth -> navigation engine; the JS bridge
 navigation-core/        The engine. Pure Kotlin, separate Gradle project, no Android SDK
+navigation-sim/         Desktop simulator and benchmark for the engine  (see its README.md)
 test/                   Offline suite
 scripts/                Diagnostics
 snapshots/              Recorded diagnostic output. Not test fixtures
